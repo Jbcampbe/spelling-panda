@@ -4,16 +4,16 @@
 export type Level = 'easy' | 'medium' | 'hard';
 export const LEVELS: readonly Level[] = ['easy', 'medium', 'hard'] as const;
 
-/** Lesson languages: US English, Brazilian Portuguese, France French. */
-export type Language = 'en' | 'pt' | 'fr';
-export const LANGUAGES: readonly Language[] = ['en', 'pt', 'fr'] as const;
+/** Lesson languages: US English, Brazilian Portuguese, France French, Spain Spanish. */
+export type Language = 'en' | 'pt' | 'fr' | 'es';
+export const LANGUAGES: readonly Language[] = ['en', 'pt', 'fr', 'es'] as const;
 
 /** BCP 47 tag for each language's speech and spelling variant. */
-export const LANGUAGE_TAG: Record<Language, string> = { en: 'en-US', pt: 'pt-BR', fr: 'fr-FR' };
+export const LANGUAGE_TAG: Record<Language, string> = { en: 'en-US', pt: 'pt-BR', fr: 'fr-FR', es: 'es-ES' };
 
 /**
  * School year a word belongs to, per language (SPEC §14.1):
- * en: US grades K–5; pt: Brazilian "ano" 1–5; fr: CP, CE1, CE2, CM1, CM2.
+ * en: US grades K–5; pt: Brazilian "ano" 1–5; fr: CP, CE1, CE2, CM1, CM2; es: Spanish primaria 1º–5º.
  */
 export type Grade = 'K' | '1' | '2' | '3' | '4' | '5' | 'CP' | 'CE1' | 'CE2' | 'CM1' | 'CM2';
 

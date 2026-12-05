@@ -27,6 +27,7 @@ const TEST_TEXT: Record<Language, string> = {
   en: 'Hello! Can you spell panda?',
   pt: 'Olá! Você sabe soletrar panda?',
   fr: 'Bonjour ! Sais-tu écrire panda ?',
+  es: '¡Hola! ¿Sabes escribir panda?',
 };
 
 /** R-PAR-2 / R-PAR-3: the only place with explanatory text. */

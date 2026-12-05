@@ -1,6 +1,6 @@
 # Panda World Spelling
 
-Panda World Spelling is a spelling game for young children. A child hears a word, types it on an on-screen keyboard, and gets a sentence hint if they need one. Lessons are in US English, Brazilian Portuguese or French; the child picks a flag before each lesson. Each lesson has 10 words across three levels: Easy, Medium and Hard. Every 8 or 10 correct answers earns a panda for the child's island. The app is a Progressive Web App (PWA). It works offline after the first load and can be added to a home screen.
+Panda World Spelling is a spelling game for young children. A child hears a word, types it on an on-screen keyboard, and gets a sentence hint if they need one. Lessons are in US English, Brazilian Portuguese, French or Spanish from Spain; the child picks a flag before each lesson. Each lesson has 10 words across three levels: Easy, Medium and Hard. Every 8 or 10 correct answers earns a panda for the child's island. The app is a Progressive Web App (PWA). It works offline after the first load and can be added to a home screen.
 
 ## Local development
 
@@ -32,6 +32,7 @@ Words live in one folder per language, with one file per level:
 - `src/data/words/en/{easy,medium,hard}.json` (US English)
 - `src/data/words/pt/{easy,medium,hard}.json` (Brazilian Portuguese)
 - `src/data/words/fr/{easy,medium,hard}.json` (French)
+- `src/data/words/es/{easy,medium,hard}.json` (Spanish from Spain)
 
 Each file is a JSON array of entries. An English entry looks like this:
 
@@ -46,7 +47,7 @@ Each file is a JSON array of entries. An English entry looks like this:
 }
 ```
 
-A Portuguese or French entry has two more fields:
+A Portuguese, French or Spanish entry has two more fields:
 
 ```json
 {
@@ -61,14 +62,15 @@ A Portuguese or French entry has two more fields:
 }
 ```
 
-- `id` must be unique and never reused for a different word. Portuguese and French ids start with the language and level, such as `pt-easy-` or `fr-hard-`.
-- `word` is lowercase. English uses a to z only. Portuguese and French also allow their accented letters (the ones on the keyboard's long-press pop-ups). No capitals, names, contractions, hyphens or apostrophes.
+- `id` must be unique and never reused for a different word. Portuguese, French and Spanish ids start with the language and level, such as `pt-easy-`, `fr-hard-` or `es-medium-`.
+- `word` is lowercase. English uses a to z only. Portuguese, French and Spanish also allow their accented letters (Spanish: á é í ó ú ü ñ) (the ones on the keyboard's long-press pop-ups). No capitals, names, contractions, hyphens or apostrophes.
 - `level` is `easy`, `medium` or `hard`. `grade` must match the level:
   - English: Easy uses K or 1, Medium uses 2 or 3, Hard uses 4 or 5.
   - Portuguese (school year, 1º–5º ano): Easy uses 1 or 2, Medium uses 3 or 4, Hard uses 5.
   - French: Easy uses CP or CE1, Medium uses CE2 or CM1, Hard uses CM2.
+  - Spanish (Spain, 1º–5º de primaria): Easy uses 1 or 2, Medium uses 3 or 4, Hard uses 5.
 - `spoken` is optional. It is what the voice says instead of the word. Use it for nouns with their article (`o pão`, `l'arbre`) so words that sound alike can be told apart. It must contain the word once and have at most 3 words.
-- `meaning` is required for Portuguese and French. It is a short English meaning (16 words or fewer), spoken when the child presses the US flag button.
+- `meaning` is required for Portuguese, French and Spanish. It is a short English meaning (16 words or fewer), spoken when the child presses the US flag button.
 - `sentence` has 5 to 14 words. It must use the word exactly once, in the same form.
 - `homophoneGroup` is optional. Words that sound the same (for example bear and bare) share a tag. Each tag needs at least two words, and their sentences must make the meaning clear.
 
@@ -76,7 +78,7 @@ Content rules (from the spec, section 14):
 
 - Use family-friendly words and sentences only.
 - Do not use heteronyms (words spelled the same but said differently, such as read, lead or wind).
-- Do not include words with two accepted spellings (such as gray and grey, or French clé and clef). French words where the 1990 reform only drops a circumflex on i or u (boîte, boite) are fine: the app accepts both.
+- Do not include words with two accepted spellings (such as gray and grey, or French clé and clef). French words where the 1990 reform only drops a circumflex on i or u (boîte, boite) are fine: the app accepts both. Spanish uses the vocabulary of Spain (coche, zumo, ordenador, deberes) and avoids words that are rude in other Spanish-speaking countries.
 - Each level should hold about 500 words in each language.
 
 After you edit a file, run:
@@ -108,7 +110,7 @@ Add `?mockSpeech=1` to the URL, for example `http://localhost:5173/?mockSpeech=1
 
 ## Voices
 
-When online, words are spoken by ElevenLabs voices through `/api/tts`. Put `ELEVENLABS_API_KEY` in `.env.local` for local development, or in the Vercel project settings. Each language has a default voice. To use another one, set `ELEVENLABS_VOICE_ID` (English), `ELEVENLABS_VOICE_ID_PT` or `ELEVENLABS_VOICE_ID_FR`. Voices from the ElevenLabs library, such as native Portuguese and French voices, need a paid ElevenLabs plan. Without a key, or offline, the app uses the device's own voices.
+When online, words are spoken by ElevenLabs voices through `/api/tts`. Put `ELEVENLABS_API_KEY` in `.env.local` for local development, or in the Vercel project settings. Each language has a default voice. To use another one, set `ELEVENLABS_VOICE_ID` (English), `ELEVENLABS_VOICE_ID_PT`, `ELEVENLABS_VOICE_ID_FR` or `ELEVENLABS_VOICE_ID_ES`. Voices from the ElevenLabs library, such as native Portuguese, French and Castilian Spanish voices, need a paid ElevenLabs plan. Without a key, or offline, the app uses the device's own voices.
 
 ## Deploy to Vercel
 

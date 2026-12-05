@@ -14,7 +14,7 @@ const isAsciiLetter = (ch: string) => /^[a-z]$/i.test(ch);
 
 /**
  * `isAllowed` decides which physical-keyboard characters are accepted (default a–z). Lessons in
- * Portuguese and French also accept that language's accented letters.
+ * Portuguese, French and Spanish also accept that language's accented letters.
  */
 export function useTextEntry(
   maxLength: number,

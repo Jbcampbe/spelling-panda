@@ -5,6 +5,7 @@ export const LANGUAGE_NAME: Record<Language, string> = {
   en: 'English',
   pt: 'Português (Brasil)',
   fr: 'Français',
+  es: 'Español (España)',
 };
 
 /** Parent-area language when the parent hasn't chosen one: the browser's, else English. */
@@ -138,6 +139,37 @@ export const LESSON_TEXT: Record<Language, LessonStrings> = {
     stars: (n) => `${n} étoiles du premier coup`,
     continue: 'Continuer',
   },
+  es: {
+    level: { easy: 'Fácil', medium: 'Medio', hard: 'Difícil' },
+    back: 'Atrás',
+    noSpeech:
+      'Este navegador no puede decir las palabras en voz alta. Pide ayuda a un adulto (Medio y Difícil necesitan sonido).',
+    leaveLesson: '¿Salir de la lección?',
+    keepPlaying: 'Seguir jugando',
+    leave: 'Salir',
+    wordOf: (n, t) => `Palabra ${n} de ${t}`,
+    yourSpelling: 'Tu respuesta',
+    yourTry: 'Tu intento',
+    correctSpelling: 'Forma correcta',
+    check: 'Revisar',
+    hearWord: 'Escuchar la palabra otra vez',
+    hearSentence: 'Escuchar la oración',
+    hearMeaning: 'Escuchar el significado en inglés',
+    showAnswer: 'Mostrar la respuesta',
+    nextWord: 'Siguiente palabra',
+    keyboard: 'Teclado',
+    backspace: 'Borrar',
+    accentsFor: (l) => `Acentos para ${l}`,
+    results: {
+      perfect: '¡Perfecto! ¡Increíble!',
+      great: '¡Muy bien!',
+      nice: '¡Buen trabajo!',
+      keepGoing: '¡Buen intento! ¡Sigue así!',
+    },
+    scoreOf: (c, t) => `${c} de ${t}`,
+    stars: (n) => `${n} estrellas al primer intento`,
+    continue: 'Continuar',
+  },
 };
 
 /** Parent-area copy (R-PAR-3). Follows DeviceSettings.uiLang. */
@@ -182,7 +214,7 @@ export const PARENT_TEXT: Record<Language, ParentStrings> = {
     languageAuto: 'Automatic (browser language)',
     voice: 'Voice',
     voiceHelp:
-      'Choose the voice that reads the words. Automatic uses a natural AI voice when online, and the device voice when offline. You can also pick one of this device’s voices for English lessons. Portuguese and French lessons always use the best voice available for that language.',
+      'Choose the voice that reads the words. Automatic uses a natural AI voice when online, and the device voice when offline. You can also pick one of this device’s voices for English lessons. Lessons in other languages always use the best voice available for that language.',
     voiceAuto: 'Automatic (natural AI voice)',
     test: 'Test',
     testFor: (l) => `Test ${l}`,
@@ -215,7 +247,7 @@ export const PARENT_TEXT: Record<Language, ParentStrings> = {
     languageAuto: 'Automático (idioma do navegador)',
     voice: 'Voz',
     voiceHelp:
-      'Escolha a voz que lê as palavras. Automático usa uma voz natural de IA quando há internet, e a voz do aparelho quando não há. Você também pode escolher uma das vozes deste aparelho para as lições em inglês. As lições em português e francês sempre usam a melhor voz disponível para o idioma.',
+      'Escolha a voz que lê as palavras. Automático usa uma voz natural de IA quando há internet, e a voz do aparelho quando não há. Você também pode escolher uma das vozes deste aparelho para as lições em inglês. As lições nos outros idiomas sempre usam a melhor voz disponível para o idioma.',
     voiceAuto: 'Automático (voz natural de IA)',
     test: 'Testar',
     testFor: (l) => `Testar ${l}`,
@@ -252,7 +284,7 @@ export const PARENT_TEXT: Record<Language, ParentStrings> = {
     languageAuto: 'Automatique (langue du navigateur)',
     voice: 'Voix',
     voiceHelp:
-      'Choisissez la voix qui lit les mots. Automatique utilise une voix d’IA naturelle en ligne, et la voix de l’appareil hors ligne. Vous pouvez aussi choisir une voix de cet appareil pour les leçons en anglais. Les leçons en portugais et en français utilisent toujours la meilleure voix disponible pour la langue.',
+      'Choisissez la voix qui lit les mots. Automatique utilise une voix d’IA naturelle en ligne, et la voix de l’appareil hors ligne. Vous pouvez aussi choisir une voix de cet appareil pour les leçons en anglais. Les leçons dans les autres langues utilisent toujours la meilleure voix disponible pour la langue.',
     voiceAuto: 'Automatique (voix d’IA naturelle)',
     test: 'Tester',
     testFor: (l) => `Tester ${l}`,
@@ -277,5 +309,42 @@ export const PARENT_TEXT: Record<Language, ParentStrings> = {
     deleteBtn: (n) => `Supprimer ${n}`,
     deleteYes: 'Oui, tout supprimer',
     cancel: 'Annuler',
+  },
+  es: {
+    title: 'Zona de padres',
+    back: 'Atrás',
+    noSpeech:
+      'La voz no está disponible en este navegador, así que las palabras no se pueden leer en voz alta. Las lecciones Medio y Difícil necesitan sonido. Prueba Safari, Chrome o Edge.',
+    language: 'Idioma',
+    languageHelp:
+      'El idioma de esta zona de padres. Los niños eligen el idioma de cada lección con las banderas, antes de elegir el nivel.',
+    languageAuto: 'Automático (idioma del navegador)',
+    voice: 'Voz',
+    voiceHelp:
+      'Elige la voz que lee las palabras. Automático usa una voz natural de IA con conexión a internet, y la voz del dispositivo sin conexión. También puedes elegir una de las voces de este dispositivo para las lecciones en inglés. Las lecciones en los otros idiomas siempre usan la mejor voz disponible para ese idioma.',
+    voiceAuto: 'Automático (voz natural de IA)',
+    test: 'Probar',
+    testFor: (l) => `Probar ${l}`,
+    noUsVoices: 'No se encontraron voces en inglés de EE. UU. Se usará la voz predeterminada del dispositivo.',
+    sound: 'Sonido',
+    sfx: 'Efectos de sonido',
+    ambient: 'Música de fondo suave',
+    install: 'Instalar la aplicación',
+    installed: 'La aplicación está instalada. ¡Genial! El progreso queda mejor protegido.',
+    installWhy:
+      'Instalar la aplicación ayuda a proteger el progreso, porque los navegadores suelen no borrar los datos de las aplicaciones instaladas. También permite jugar sin conexión.',
+    iosSteps: [
+      'Toca el botón Compartir en Safari.',
+      'Elige Añadir a pantalla de inicio.',
+      'Toca Añadir.',
+    ],
+    installBtn: 'Instalar',
+    installMenu:
+      'Abre el menú del navegador y elige Instalar aplicación (o Añadir a pantalla de inicio) si aparece.',
+    deletePlayer: 'Borrar jugador',
+    deleteWarn: () => ['Borrar a ', ' y todos sus pandas y su progreso. Esto no se puede deshacer.'],
+    deleteBtn: (n) => `Borrar a ${n}`,
+    deleteYes: 'Sí, borrar todo',
+    cancel: 'Cancelar',
   },
 };
