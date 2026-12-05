@@ -38,6 +38,7 @@ A free, web-based spelling game for children aged 6–10, used at home. The chil
 | R-PLT-8 | Hosting: static build deployed to Vercel from a GitHub repo. No serverless functions required. |
 | R-PLT-9 | No network requests at runtime other than to the app's own origin. No analytics, tracking, ads, or third-party CDNs. Fonts are self-hosted. |
 | R-PLT-10 | Code is strictly typed (`strict: true`), linted (ESLint) and formatted (Prettier). |
+| R-PLT-11 | Never a blank screen: a root error boundary and a startup safety net in `index.html` catch render crashes, failed script loads and an app that has drawn nothing after 8 s, and show a large reload button with the error details (for parents to report). |
 
 ---
 
