@@ -15,8 +15,8 @@ const ID_Q = new THREE.Quaternion();
 // ---------------------------------------------------------------- puffs
 export interface Puffs {
   mesh: THREE.InstancedMesh;
-  /** Burst of cloud puffs around a point (island space). */
-  burst(x: number, y: number, z: number, count: number, spread: number, upward: number): void;
+  /** Burst of cloud puffs around a point (island space); `scale` grows the puffs. */
+  burst(x: number, y: number, z: number, count: number, spread: number, upward: number, scale?: number): void;
   update(dt: number): void;
 }
 
@@ -42,21 +42,21 @@ export function createPuffs(max = 72): Puffs {
 
   return {
     mesh,
-    burst(x, y, z, count, spread, upward) {
+    burst(x, y, z, count, spread, upward, scale = 1) {
       for (let k = 0; k < count; k++) {
         const i = next;
         next = (next + 1) % max;
         const a = (k / count) * Math.PI * 2 + Math.random() * 0.6;
         const s = spread * (0.7 + Math.random() * 0.6);
-        pos[i * 3] = x + Math.cos(a) * 0.12;
+        pos[i * 3] = x + Math.cos(a) * 0.12 * scale;
         pos[i * 3 + 1] = y + Math.random() * 0.15;
-        pos[i * 3 + 2] = z + Math.sin(a) * 0.12;
+        pos[i * 3 + 2] = z + Math.sin(a) * 0.12 * scale;
         vel[i * 3] = Math.cos(a) * s;
         vel[i * 3 + 1] = upward * (0.5 + Math.random());
         vel[i * 3 + 2] = Math.sin(a) * s;
         age[i] = 0;
         life[i] = 0.75 + Math.random() * 0.45;
-        size[i] = 0.1 + Math.random() * 0.09;
+        size[i] = (0.1 + Math.random() * 0.09) * scale;
       }
       alive = max;
     },
@@ -143,7 +143,6 @@ export function createSparkles(maxPandas = 12): Sparkles {
     uniforms: { uTime: worldUniforms.uTime, uScale, uColor: { value: new THREE.Color('#ffd25e') } },
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
   });
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
@@ -306,6 +305,97 @@ export function createBlobs(max = 20): Blobs {
     finish(count) {
       mesh.count = Math.min(max, count);
       mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+// ---------------------------------------------------------------- fireworks
+const FW_VERT = /* glsl */ `
+attribute vec3 aVel;
+attribute vec2 aTime; // start, life
+attribute vec3 aColor;
+uniform float uNow;
+uniform float uScale;
+varying vec3 vColor;
+varying float vA;
+void main() {
+  float age = uNow - aTime.x;
+  float u = age / aTime.y;
+  vec3 p = position + aVel * (1.0 - exp(-age * 1.6)) / 1.6;
+  p.y -= 0.9 * age * age;
+  vColor = aColor;
+  vA = (u < 0.0 || u > 1.0) ? 0.0 : (1.0 - u) * (1.0 - u) * (0.75 + 0.25 * sin(age * 30.0 + position.x));
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = uScale * (0.6 + 0.4 * (1.0 - u)) / max(0.1, -mv.z);
+}
+`;
+const FW_FRAG = /* glsl */ `
+varying vec3 vColor;
+varying float vA;
+void main() {
+  if (vA < 0.01) discard;
+  float d = length(gl_PointCoord - 0.5);
+  float a = smoothstep(0.5, 0.15, d) * vA;
+  gl_FragColor = vec4(mix(vColor, vec3(1.0), smoothstep(0.2, 0.0, d) * 0.5), a);
+  #include <colorspace_fragment>
+}
+`;
+
+export interface Fireworks {
+  points: THREE.Points;
+  /** A burst of `count` sparks at a point, in `color`, starting now. */
+  burst(x: number, y: number, z: number, color: THREE.ColorRepresentation, now: number, count?: number): void;
+  update(now: number, pxScale: number): void;
+}
+
+/** GPU-animated firework sparks (positions computed in the vertex shader from launch data). */
+export function createFireworks(max = 720): Fireworks {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(max * 3);
+  const vel = new Float32Array(max * 3);
+  const time = new Float32Array(max * 2).fill(-100);
+  const col = new Float32Array(max * 3);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aVel', new THREE.BufferAttribute(vel, 3));
+  geo.setAttribute('aTime', new THREE.BufferAttribute(time, 2));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  const uNow = { value: 0 };
+  const uScale = { value: 300 };
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: FW_VERT,
+    fragmentShader: FW_FRAG,
+    uniforms: { uNow, uScale },
+    transparent: true,
+    depthWrite: false,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  let next = 0;
+  const c = new THREE.Color();
+  return {
+    points,
+    burst(x, y, z, color, now, count = 90) {
+      c.set(color);
+      for (let k = 0; k < count; k++) {
+        const i = next;
+        next = (next + 1) % max;
+        // Even-ish directions on a sphere.
+        const u = (k + 0.5) / count;
+        const phi = Math.acos(1 - 2 * u);
+        const th = k * 2.39996;
+        const sp = 4.6 + Math.random() * 1.2;
+        pos.set([x, y, z], i * 3);
+        vel.set([Math.sin(phi) * Math.cos(th) * sp, Math.cos(phi) * sp, Math.sin(phi) * Math.sin(th) * sp], i * 3);
+        time.set([now, 1.5 + Math.random() * 0.6], i * 2);
+        const tint = 0.9 + Math.random() * 0.1;
+        col.set([c.r * tint, c.g * tint, c.b * tint], i * 3);
+      }
+      for (const n of ['position', 'aVel', 'aTime', 'aColor']) geo.attributes[n].needsUpdate = true;
+    },
+    update(now, pxScale) {
+      uNow.value = now;
+      uScale.value = pxScale * 1.8;
     },
   };
 }

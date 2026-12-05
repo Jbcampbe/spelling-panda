@@ -1,4 +1,4 @@
-/** Adaptive quality tiers (SPEC §10, R-PRF-P2). Index 0 is the best tier. */
+/** Adaptive quality tiers. Index 0 is the best tier. */
 export interface QualityTier {
   name: 'high' | 'medium' | 'low' | 'minimal';
   /** Upper bound for the device pixel ratio (clamped to window.devicePixelRatio). */
@@ -10,15 +10,18 @@ export interface QualityTier {
   pandaShadows: boolean;
   /** 0..1 multiplier on instanced decor counts (grass, flowers). */
   decorDensity: number;
-  /** Island panda cap reported to the UI. */
-  pandaCap: number;
+  /**
+   * Pandas fully animated every frame (nearest the camera). The rest still show, updating less
+   * often; the number of pandas in the world never depends on the device.
+   */
+  animBudget: number;
 }
 
 export const QUALITY_TIERS: readonly QualityTier[] = [
-  { name: 'high', dpr: 2, shadows: true, shadowMapSize: 2048, pandaShadows: true, decorDensity: 1, pandaCap: 12 },
-  { name: 'medium', dpr: 1.5, shadows: true, shadowMapSize: 1024, pandaShadows: false, decorDensity: 0.7, pandaCap: 12 },
-  { name: 'low', dpr: 1.25, shadows: false, shadowMapSize: 512, pandaShadows: false, decorDensity: 0.45, pandaCap: 8 },
-  { name: 'minimal', dpr: 1, shadows: false, shadowMapSize: 512, pandaShadows: false, decorDensity: 0.25, pandaCap: 5 },
+  { name: 'high', dpr: 2, shadows: true, shadowMapSize: 2048, pandaShadows: true, decorDensity: 1, animBudget: 68 },
+  { name: 'medium', dpr: 1.5, shadows: true, shadowMapSize: 1024, pandaShadows: false, decorDensity: 0.7, animBudget: 30 },
+  { name: 'low', dpr: 1.25, shadows: false, shadowMapSize: 512, pandaShadows: false, decorDensity: 0.45, animBudget: 16 },
+  { name: 'minimal', dpr: 1, shadows: false, shadowMapSize: 512, pandaShadows: false, decorDensity: 0.25, animBudget: 8 },
 ];
 
 export const MAX_TIER = QUALITY_TIERS.length - 1;

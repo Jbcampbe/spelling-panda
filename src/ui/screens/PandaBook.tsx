@@ -41,7 +41,7 @@ export default function PandaBook({ pandas, cap, onBack, onToggle }: Props) {
         <div
           key={full}
           className={`island-count${full > 0 ? ' is-full' : ''}`}
-          aria-label={`${onIsland} of ${cap} pandas on the island`}
+          aria-label={`${onIsland} of ${cap} pandas in the world`}
         >
           <IslandIcon size={28} />
           <span>
@@ -56,7 +56,7 @@ export default function PandaBook({ pandas, cap, onBack, onToggle }: Props) {
             type="button"
             className={`panda-card${p.onIsland ? ' is-on' : ''}${p.sparkly || p.color === 'golden' ? ' is-sparkly' : ''}${full > 0 && !p.onIsland ? ' is-blocked' : ''}`}
             aria-pressed={p.onIsland}
-            aria-label={`${p.name}${p.onIsland ? ', on the island' : ', in the book'}`}
+            aria-label={`${p.name}${p.onIsland ? ', in the world' : ', in the book'}`}
             onClick={() => void tap(p)}
           >
             <span className="card-portrait">

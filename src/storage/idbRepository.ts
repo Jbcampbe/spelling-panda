@@ -85,6 +85,14 @@ export function createIdbRepository(dbName = 'panda-world'): Repository {
       ops.push(tx.done);
       await Promise.all(ops);
     },
+    async saveWorld(profile, pandas) {
+      const tx = (await db()).transaction(['profiles', 'pandas'], 'readwrite');
+      await Promise.all([
+        tx.objectStore('profiles').put(profile),
+        ...pandas.map((p) => tx.objectStore('pandas').put(p)),
+        tx.done,
+      ]);
+    },
     async listPandas(profileId) {
       const all = await (await db()).getAllFromIndex('pandas', 'profileId', profileId);
       return all.sort((a, b) => a.earnedAt - b.earnedAt);

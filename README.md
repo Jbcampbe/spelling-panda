@@ -1,6 +1,6 @@
 # Panda World Spelling
 
-Panda World Spelling is a spelling game for young children. A child hears a word, types it on an on-screen keyboard, and gets a sentence hint if they need one. Lessons are in US English, Brazilian Portuguese, French or Spanish from Spain; the child picks a flag before each lesson. Each lesson has 10 words across three levels: Easy, Medium and Hard. Every 8 or 10 correct answers earns a panda for the child's island. The app is a Progressive Web App (PWA). It works offline after the first load and can be added to a home screen.
+Panda World Spelling is a spelling game for young children. A child hears a word, types it on an on-screen keyboard, and gets a sentence hint if they need one. Lessons are in US English, Brazilian Portuguese, French or Spanish from Spain; the child picks a flag before each lesson. Each lesson has 10 words across three levels: Easy, Medium and Hard. A lesson with 8 or more correct answers earns a panda for the child's world. The app is a Progressive Web App (PWA). It works offline after the first load and can be added to a home screen.
 
 ## Local development
 
@@ -74,7 +74,7 @@ A Portuguese, French or Spanish entry has two more fields:
 - `sentence` has 5 to 14 words. It must use the word exactly once, in the same form.
 - `homophoneGroup` is optional. Words that sound the same (for example bear and bare) share a tag. Each tag needs at least two words, and their sentences must make the meaning clear.
 
-Content rules (from the spec, section 14):
+Content rules:
 
 - Use family-friendly words and sentences only.
 - Do not use heteronyms (words spelled the same but said differently, such as read, lead or wind).
@@ -96,13 +96,25 @@ src/
   game/     Game logic: scoring, tries, word queue, rewards
   speech/   Text-to-speech providers and voice choice
   storage/  Saved profiles and progress (IndexedDB)
-  world/    3D island and pandas (react-three-fiber)
+  world/    3D world, islets and pandas (react-three-fiber)
   ui/       Screens and the on-screen keyboard
   data/     Word library and name lists
   audio/    Sound effects (Web Audio)
 public/     Icons and other static files
 scripts/    Build-time checks (word validator)
 ```
+
+## The panda world
+
+Pandas live on a floating home island that holds 12. When a child earns a panda and the world is full, a new islet rises from the clouds, a rope bridge is built to it, and the new panda arrives there. Each islet holds 8 more pandas. There are 7 islets, each with its own terrain, unlocked in a random order: forest, hills, waterfall, pond, cherry blossom, beach and mushroom glade. Pandas wander across the bridges and do things that suit each terrain, such as swimming in the pond, rolling down the hills or bouncing on the giant mushrooms.
+
+When all 7 islets are unlocked and full (68 pandas), the world-complete celebration plays once and a rainbow stays over the world. After that, each new panda sends the one that has been out longest back to the Panda Book.
+
+Profiles saved before islets existed get the islets they need for every panda they have earned the next time they are opened, with a short welcome show.
+
+In the world, pinch or scroll out to see the whole archipelago, and double-tap an islet to fly to it. Any show (new islet, welcome, celebration) can be skipped with the button in the corner.
+
+To work on the 3D world without playing lessons, open `/world-dev.html` on the dev server. URL options: `islets=N` (or a comma list of terrains), `n=` (number of pandas), `tier=` (quality tier), `rainbow=1`, `still=1` and `ui=0`. In the console, `__pw.grow()`, `__pw.complete()`, `__pw.arrive()` and `__pw.evict()` play the shows.
 
 ## Testing without speech
 

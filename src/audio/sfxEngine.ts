@@ -89,6 +89,27 @@ export function createSfxEngine(): SfxEngine {
       const t = c.currentTime + 0.01;
       for (let i = 0; i < 4; i++) note(c, 250 + (i % 2) * 70, t + i * 0.19, 0.07, 0.15, 'triangle', 140);
     },
+    rise: (c) => {
+      const t = c.currentTime + 0.01;
+      note(c, 110, t, 1.6, 0.1, 'sine', 330);
+      note(c, 220, t + 0.1, 1.5, 0.05, 'triangle', 660);
+      for (let i = 0; i < 6; i++) note(c, 600 + i * 180, t + 0.9 + i * 0.09, 0.3, 0.035);
+    },
+    plank: (c) => {
+      const t = c.currentTime + 0.005;
+      note(c, 300 + Math.random() * 60, t, 0.07, 0.07, 'triangle', 170);
+    },
+    tada: (c) => {
+      const t = c.currentTime + 0.01;
+      arp(c, [659.25, 783.99, 1046.5], 0.09, 0.45, 0.16);
+      note(c, 1318.5, t + 0.3, 0.6, 0.1);
+    },
+    firework: (c) => {
+      const t = c.currentTime + 0.01;
+      note(c, 500, t, 0.35, 0.05, 'sine', 1400);
+      note(c, 160, t + 0.33, 0.25, 0.14, 'triangle', 60);
+      for (let i = 0; i < 6; i++) note(c, 2200 + ((i * 523) % 1600), t + 0.4 + i * 0.05, 0.08, 0.03);
+    },
     fanfare: (c) => {
       arp(c, [523.25, 659.25, 783.99, 1046.5, 1318.5], 0.11, 0.5, 0.2);
     },

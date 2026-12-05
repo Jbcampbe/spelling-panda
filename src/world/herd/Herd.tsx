@@ -4,13 +4,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import * as THREE from 'three';
 import type { Panda } from '../../types';
 import { sfx } from '../../audio/sfxEngine';
-import { clampToPond, inPond, islandEnvironment, nearestWalkable, spawnPoint } from '../island/environment';
-import { ISLAND_RADIUS, WATER_LEVEL, heightAt } from '../island/layout';
-import { MAX_SWIMMERS, setPondSwimmer } from '../island/ripples';
+import type { WorldEnv } from '../archipelago/env';
+import { toLocal } from '../archipelago/env';
+import { MAX_SWIMMERS, clearSwimmers, pondSwimmers } from '../island/ripples';
 import { animateRig, createPose, type PoseState } from '../panda/animate';
 import {
   ARRIVAL_DROP_START,
   ARRIVAL_DROP_TIME,
+  BOUNCE_HOP,
+  BOUNCE_PERIOD,
   ISLAND_BEHAVIOUR,
   canFeed,
   createBrain,
@@ -27,6 +29,9 @@ import {
 import { createPandaRig, setRigShadows, type PandaRig } from '../panda/rig';
 import { angleDelta, clamp, damp, hashString, mulberry32 } from '../random';
 import { createBlobs, createHearts, createPuffs, createSparkles, createZzz } from './effects';
+
+/** Most pandas the world holds (effect pools are sized for it). */
+const MAX_PANDAS = 68;
 
 /** Seconds the eviction "poof" takes. */
 const LEAVE_TIME = 0.55;
@@ -62,6 +67,10 @@ const tmpInv = new THREE.Matrix4();
 const tmpV = new THREE.Vector3();
 const tmpNdc = new THREE.Vector2();
 const tmpSpot = { x: 0, z: 0 };
+const tmpLocal = { x: 0, z: 0 };
+const frustum = new THREE.Frustum();
+const projView = new THREE.Matrix4();
+const tmpSphere = new THREE.Sphere(new THREE.Vector3(), 0.9);
 const CARRY_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -CARRY_Y);
 const rayCaster = new THREE.Raycaster();
 
@@ -78,6 +87,12 @@ interface Actor {
   grabbed: boolean;
   /** In a 'drop' glide; a puff and a thump play when it ends. */
   dropping: boolean;
+  /** Seconds not yet stepped (pandas outside the animation budget update less often). */
+  pending: number;
+  /** Timer for outing effects (splashes, sand). */
+  fx: number;
+  /** Last bounce phase (a wrap means the panda just landed on the cap). */
+  bounceU: number;
 }
 
 /** Imperative handle the camera uses to follow a panda. */
@@ -88,12 +103,21 @@ export interface HerdApi {
   feedAt(clientX: number, clientY: number): boolean;
   /** Feed any panda that is free to eat. */
   feedAny(): boolean;
+  /** Every panda that is free cheers (world-complete celebration). */
+  cheerAll(): void;
 }
 
 export interface HerdProps {
   pandas: Panda[];
+  env: WorldEnv;
   arrivalPandaId?: string;
+  /** Islet the arriving panda lands on (home island when unset). */
+  arrivalIslet?: number;
+  /** Pandas coming back from the Book: they drop in one after another. */
+  returningPandaIds?: string[];
   evictedPandaIds?: string[];
+  /** Pandas fully animated every frame; the rest (furthest / off screen) update less often. */
+  animBudget: number;
   onPandaTap?: (panda: Panda) => void;
   pandaShadows: boolean;
   apiRef: RefObject<HerdApi | null>;
@@ -101,39 +125,74 @@ export interface HerdProps {
   onInteract?: () => void;
 }
 
-function makeActor(panda: Panda, taken: readonly { x: number; z: number }[]): Actor {
+function makeActor(panda: Panda, taken: readonly { x: number; z: number }[], env: WorldEnv, islet?: number): Actor {
   const seed = hashString(panda.id);
   const rand = mulberry32(seed);
-  const spot = spawnPoint(rand, taken);
+  const spot = env.spawnPoint(rand, taken, islet);
   const rig = createPandaRig(panda.color);
   const brain = createBrain(spot.x, spot.z, 0.35 + (rand() - 0.5) * 2.2, seed ^ 0x9e3779b9);
   const pose = createPose(rand() * 20);
-  rig.root.position.set(spot.x, heightAt(spot.x, spot.z), spot.z);
+  rig.root.position.set(spot.x, env.heightAt(spot.x, spot.z), spot.z);
   rig.root.userData.pandaId = panda.id;
-  return { id: panda.id, panda, rig, brain, pose, leaving: false, poofed: false, landed: true, grabbed: false, dropping: false };
+  return {
+    id: panda.id,
+    panda,
+    rig,
+    brain,
+    pose,
+    leaving: false,
+    poofed: false,
+    landed: true,
+    grabbed: false,
+    dropping: false,
+    pending: 0,
+    fx: 0,
+    bounceU: 0,
+  };
 }
 
-export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pandaShadows, apiRef, onInteract }: HerdProps) {
+export function Herd({
+  pandas,
+  env,
+  arrivalPandaId,
+  arrivalIslet,
+  returningPandaIds,
+  evictedPandaIds,
+  animBudget,
+  onPandaTap,
+  pandaShadows,
+  apiRef,
+  onInteract,
+}: HerdProps) {
   const actorsRef = useRef(new Map<string, Actor>());
   const [list, setList] = useState<Actor[]>([]);
   const camera = useThree((s) => s.camera);
   const fx = useMemo(
     () => ({
-      puffs: createPuffs(),
-      sparkles: createSparkles(),
-      zzz: createZzz(),
-      hearts: createHearts(),
-      blobs: createBlobs(),
+      puffs: createPuffs(160),
+      sparkles: createSparkles(MAX_PANDAS),
+      zzz: createZzz(MAX_PANDAS),
+      hearts: createHearts(MAX_PANDAS),
+      blobs: createBlobs(MAX_PANDAS + 4),
     }),
     [],
   );
   const groupRef = useRef<THREE.Group>(null);
   const evictedKey = (evictedPandaIds ?? []).join('|');
+  const returningKey = (returningPandaIds ?? []).join('|');
+  const envRef = useRef(env);
+  const spawnRef = useRef({ arrivalPandaId, arrivalIslet });
+  useLayoutEffect(() => {
+    envRef.current = env;
+    spawnRef.current = { arrivalPandaId, arrivalIslet };
+  });
 
   // Reconcile actors with the pandas prop (robust to any add / remove / reorder / recolour).
   useLayoutEffect(() => {
     const map = actorsRef.current;
     const evicted = new Set(evictedKey ? evictedKey.split('|') : []);
+    const returning = returningKey ? returningKey.split('|') : [];
+    const spawn = spawnRef.current;
     const wanted = new Set<string>();
     for (const p of pandas) {
       if (evicted.has(p.id)) continue;
@@ -151,7 +210,16 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
         continue;
       }
       const taken = [...map.values()].map((a) => a.brain);
-      map.set(p.id, makeActor(p, taken));
+      const islet = p.id === spawn.arrivalPandaId ? spawn.arrivalIslet : undefined;
+      const actor = makeActor(p, taken, envRef.current, islet);
+      const back = returning.indexOf(p.id);
+      if (back >= 0) {
+        // Back from the Book: drop in one after another, facing the camera.
+        startArrival(actor.brain, Math.atan2(camera.position.x - actor.brain.x, camera.position.z - actor.brain.z));
+        actor.brain.elapsed = -Math.min(2.4, back * 0.12);
+        actor.landed = false;
+      }
+      map.set(p.id, actor);
     }
     for (const a of map.values()) {
       if (wanted.has(a.id)) continue;
@@ -162,7 +230,7 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
       }
     }
     setList([...map.values()]);
-  }, [pandas, evictedKey]);
+  }, [pandas, evictedKey, returningKey, camera]);
 
   useEffect(() => {
     for (const a of list) setRigShadows(a.rig, pandaShadows);
@@ -241,6 +309,13 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
         const pool = keen.length ? keen : free;
         return feed(pool[Math.floor(Math.random() * pool.length)]);
       },
+      cheerAll() {
+        for (const a of actorsRef.current.values()) {
+          const act = a.brain.activity;
+          if (a.leaving || act === 'held' || act === 'drop' || act === 'arrive' || act === 'swim' || act === 'bounce') continue;
+          startReaction(a.brain, 'hop');
+        }
+      },
     };
     return () => {
       apiRef.current = null;
@@ -260,11 +335,10 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
       rayCaster.setFromCamera(tmpNdc, camera);
       tmpRay.copy(rayCaster.ray).applyMatrix4(tmpInv.copy(group.matrixWorld).invert());
       if (!tmpRay.intersectPlane(CARRY_PLANE, out)) return false;
-      // Stay over the island so the panda can't be lost in the sky.
-      const r = Math.hypot(out.x, out.z);
-      const k = r > ISLAND_RADIUS - 0.6 ? (ISLAND_RADIUS - 0.6) / r : 1;
-      out.x *= k;
-      out.z *= k;
+      // Stay over land so the panda can't be lost in the sky.
+      envRef.current.clampToLand(out.x, out.z, tmpSpot);
+      out.x = tmpSpot.x;
+      out.z = tmpSpot.z;
       return true;
     };
     const pickUp = (d: Drag) => {
@@ -304,8 +378,10 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
         x = tmpV.x;
         z = tmpV.z;
       }
-      if (inPond(x, z)) clampToPond(x, z, tmpSpot);
-      else nearestWalkable(x, z, tmpSpot);
+      const e = envRef.current;
+      const pond = e.pondAt(x, z);
+      if (pond) e.clampToPond(pond, x, z, tmpSpot);
+      else e.nearestWalkable(x, z, tmpSpot);
       startDrop(b, tmpSpot.x, tmpSpot.z);
       a.dropping = true;
     };
@@ -354,10 +430,16 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
   const goldScratch = useRef<{ x: number; y: number; z: number; k: number }[]>([]);
   const sleepScratch = useRef<{ x: number; y: number; z: number; heading: number; k: number; seed: number }[]>([]);
   const loveScratch = useRef<{ x: number; y: number; z: number; k: number; seed: number }[]>([]);
+  const frame = useRef(0);
+  const budgetRef = useRef(animBudget);
+  useLayoutEffect(() => {
+    budgetRef.current = animBudget;
+  });
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.1);
     const t = state.clock.elapsedTime;
+    const env = envRef.current;
     const map = actorsRef.current;
     let removed = false;
     let blobCount = 0;
@@ -367,8 +449,32 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
     gold.length = 0;
     sleepers.length = 0;
     lovers.length = 0;
-    let swimmers = 0;
+    clearSwimmers();
+    const swimmers = new Map<string, number>();
     const all = [...map.values()];
+    const f = ++frame.current;
+
+    // Animation budget: the pandas nearest the camera (and on screen) animate every frame;
+    // the rest update every few frames, and off-screen ones only keep their brains ticking.
+    projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(projView);
+    const full = new Set<Actor>();
+    const visible = new Set<Actor>();
+    const ranked: { a: Actor; d: number }[] = [];
+    for (const a of all) {
+      const b = a.brain;
+      const act = b.activity;
+      tmpSphere.center.set(b.x, a.rig.root.position.y + 0.5, b.z);
+      const seen = frustum.intersectsSphere(tmpSphere);
+      if (seen) visible.add(a);
+      if (a.leaving || act === 'held' || act === 'drop' || act === 'arrive' || a.id === arrivalPandaId || drag.current?.actor === a) {
+        full.add(a);
+      } else if (seen) {
+        ranked.push({ a, d: tmpSphere.center.distanceToSquared(camera.position) });
+      }
+    }
+    ranked.sort((x, y) => x.d - y.d);
+    for (let i = 0; i < ranked.length && full.size < budgetRef.current; i++) full.add(ranked[i].a);
 
     // Carry the picked-up panda under the finger.
     const d = drag.current;
@@ -400,12 +506,21 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
       }
     }
 
-    for (const a of all) {
+    for (const [idx, a] of all.entries()) {
       const b = a.brain;
+      const isFull = full.has(a);
+      const seen = visible.has(a);
+      // Simplified pandas step every 3rd frame (on screen) or 8th (off screen), staggered.
+      a.pending += dt;
+      const every = isFull ? 1 : seen ? 3 : 8;
+      if ((f + idx) % every !== 0) continue;
+      const step = Math.min(0.1, a.pending);
+      a.pending = 0;
+
       const n = neighbours.current;
       n.length = 0;
       for (const o of all) if (o !== a && !o.leaving) n.push(o.brain);
-      if (!a.leaving) stepBrain(b, dt, n, islandEnvironment, ISLAND_BEHAVIOUR);
+      if (!a.leaving) stepBrain(b, step, n, env, ISLAND_BEHAVIOUR);
 
       if (a.leaving) {
         if (!a.poofed) {
@@ -413,7 +528,7 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
           const r = a.rig.root.position;
           fx.puffs.burst(r.x, r.y + 0.35, r.z, 12, 1.4, 0.9);
         }
-        a.pose.leave = Math.min(1, a.pose.leave + dt / LEAVE_TIME);
+        a.pose.leave = Math.min(1, a.pose.leave + step / LEAVE_TIME);
         if (a.pose.leave >= 1) {
           map.delete(a.id);
           removed = true;
@@ -422,29 +537,59 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
       }
 
       // Swimmers hang in the water instead of standing on the pond bed.
-      const land = heightAt(b.x, b.z);
+      const land = env.heightAt(b.x, b.z);
       const swim = a.pose.swim;
-      const ground = land + (WATER_LEVEL - SWIM_DEPTH - land) * swim;
+      const pond = swim > 0.02 || b.activity === 'swim' || b.activity === 'drop' ? env.pondAt(b.x, b.z) : null;
+      const water = pond ? pond.pond.level : land;
+      const ground = land + (water - SWIM_DEPTH - land) * swim + b.perch;
       a.rig.root.position.set(b.x, ground, b.z);
-      animateRig(a.rig, b, a.pose, dt, t);
+      if (seen || isFull) animateRig(a.rig, b, a.pose, step, t);
       if (b.activity !== 'held') {
-        a.pose.swayX = damp(a.pose.swayX, 0, 6, dt);
-        a.pose.swayZ = damp(a.pose.swayZ, 0, 6, dt);
+        a.pose.swayX = damp(a.pose.swayX, 0, 6, step);
+        a.pose.swayZ = damp(a.pose.swayZ, 0, 6, step);
       }
 
-      // Touch-down after being carried.
-      if (a.dropping && b.activity !== 'drop') {
+      // Touch-down after being carried (or after hopping into a pond).
+      if (b.activity === 'drop') a.dropping = true;
+      else if (a.dropping) {
         a.dropping = false;
-        if (b.activity === 'idle' && inPond(b.x, b.z)) {
+        if (b.activity === 'idle' && pond) {
           startSwim(b);
-          fx.puffs.burst(b.x, WATER_LEVEL + 0.04, b.z, 10, 1.2, 1.5);
-          sfx.play('splash');
-        } else if (b.activity === 'idle') {
+          fx.puffs.burst(b.x, pond.pond.level + 0.04, b.z, 10, 1.2, 1.5);
+          if (seen) sfx.play('splash');
+        } else if (b.activity === 'idle' && seen) {
           fx.puffs.burst(b.x, land + 0.02, b.z, 7, 1.1, 0.2);
           sfx.play('drop');
         }
       }
-      if (swim > 0.02 && swimmers < MAX_SWIMMERS) setPondSwimmer(swimmers++, b.x, b.z, swim);
+      if (swim > 0.02 && pond) {
+        const k = swimmers.get(pond.key) ?? 0;
+        if (k < MAX_SWIMMERS) {
+          const l = toLocal(pond.island, b.x, b.z, tmpLocal);
+          pondSwimmers(pond.key)[k].set(l.x - pond.pond.x, pond.pond.z - l.z, swim);
+          swimmers.set(pond.key, k + 1);
+        }
+      }
+
+      // Outing effects: splashes under the falls, sand flying, a puff on each mushroom landing.
+      if (seen) {
+        a.fx -= step;
+        if (b.activity === 'splash' && a.fx <= 0) {
+          a.fx = 0.3 + Math.random() * 0.2;
+          const pool = env.poolAt(b.x, b.z);
+          fx.puffs.burst(b.x, (pool ? pool.pond.level : land) + 0.05, b.z, 4, 0.9, 1.3);
+        } else if (b.activity === 'dig' && a.fx <= 0 && b.elapsed > 0.6) {
+          a.fx = 0.28 + Math.random() * 0.15;
+          const hx = b.x + Math.sin(b.heading) * 0.42;
+          const hz = b.z + Math.cos(b.heading) * 0.42;
+          fx.puffs.burst(hx, land + 0.04, hz, 3, 0.6, 0.9);
+        } else if (b.activity === 'bounce') {
+          const e = b.elapsed - BOUNCE_HOP;
+          const u = e > 0 ? (e % BOUNCE_PERIOD) / BOUNCE_PERIOD : 0;
+          if (u < a.bounceU) fx.puffs.burst(b.x, ground + 0.02, b.z, 5, 0.9, 0.3);
+          a.bounceU = u;
+        }
+      }
 
       // Landing dust for the arrival drop.
       if (b.activity === 'arrive' && !a.landed && b.elapsed >= ARRIVAL_DROP_START + ARRIVAL_DROP_TIME) {
@@ -452,17 +597,21 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
         fx.puffs.burst(b.x, ground + 0.02, b.z, 10, 1.6, 0.25);
       }
       if (b.activity !== 'arrive') a.landed = true;
+    }
 
-      if (!a.rig.root.visible) continue;
+    // Shadows and particles for every panda that is visible (cheap, every frame).
+    for (const a of all) {
+      if (!map.has(a.id) || !a.rig.root.visible) continue;
+      const b = a.brain;
+      const ground = a.rig.root.position.y;
+      const land = ground - b.perch;
       const lift = Math.max(0, a.rig.mover.position.y);
       const shrink = (1 - a.pose.leave * a.pose.leave) * Math.max(0.35, 1 - lift * 0.9);
-      const lie = a.pose.lie;
-      const shade = shrink * (1 - swim);
-      if (shade > 0.03) {
-        const sy = Math.max(land, WATER_LEVEL) + 0.012;
-        fx.blobs.set(blobCount++, b.x, sy, b.z, 0.95 * shade, (0.95 + lie * 0.45) * shade, b.heading);
+      const lie = Math.max(a.pose.lie, a.pose.bask);
+      const shade = shrink * (1 - a.pose.swim) * (b.perch > 0.05 ? 0 : 1);
+      if (shade > 0.03 && visible.has(a)) {
+        fx.blobs.set(blobCount++, b.x, land + 0.012, b.z, 0.95 * shade, (0.95 + lie * 0.45) * shade, b.heading);
       }
-
       if (a.panda.sparkly || a.panda.color === 'golden') gold.push({ x: b.x, y: ground, z: b.z, k: 1 - a.pose.leave });
       if (a.pose.sleepy > 0.02 && !a.leaving) {
         sleepers.push({ x: b.x, y: ground, z: b.z, heading: b.heading, k: a.pose.sleepy, seed: a.pose.phase % 1 });
@@ -471,7 +620,6 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
         lovers.push({ x: b.x, y: ground, z: b.z, k: a.pose.eat, seed: a.pose.phase % 1 });
       }
     }
-    for (let i = swimmers; i < MAX_SWIMMERS; i++) setPondSwimmer(i, 0, 0, 0);
 
     fx.blobs.finish(blobCount);
     fx.puffs.update(dt);
@@ -486,8 +634,9 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
     if (a.leaving || act === 'arrive' || act === 'held' || act === 'drop') return false;
     if (act === 'swim' || act === 'climb') {
       // Keep paddling; just a happy little splash.
-      if (act === 'swim') fx.puffs.burst(a.brain.x, WATER_LEVEL + 0.04, a.brain.z, 6, 0.9, 1.2);
-    } else if (act !== 'munch') {
+      const pond = envRef.current.pondAt(a.brain.x, a.brain.z);
+      if (act === 'swim' && pond) fx.puffs.burst(a.brain.x, pond.pond.level + 0.04, a.brain.z, 6, 0.9, 1.2);
+    } else if (act !== 'munch' && act !== 'tumble' && act !== 'bounce' && act !== 'summit') {
       startReaction(a.brain);
     }
     onPandaTap?.(a.panda);

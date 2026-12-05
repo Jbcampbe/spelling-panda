@@ -58,7 +58,8 @@ function getCloudMaterial() {
   return cloudMat;
 }
 
-export function Clouds({ count, animate }: { count: number; animate: boolean }) {
+/** Clouds drifting round the world; `spread` pushes them out (and down) as the world grows. */
+export function Clouds({ count, animate, spread = 1 }: { count: number; animate: boolean; spread?: number }) {
   const geos = useMemo(() => CLOUDS.map((c) => cloudGeometry(c.seed)), []);
   const refs = useRef<(THREE.Mesh | null)[]>([]);
   useFrame((state) => {
@@ -67,7 +68,10 @@ export function Clouds({ count, animate }: { count: number; animate: boolean }) 
       const m = refs.current[i];
       if (!m) return;
       const a = c.angle + (animate ? t * c.speed : 0);
-      m.position.set(Math.cos(a) * c.radius, c.height + Math.sin(t * 0.25 + c.seed) * (animate ? 0.15 : 0), Math.sin(a) * c.radius);
+      const r = c.radius * spread;
+      const h = spread > 1 ? c.height * 1.4 - 3 * spread : c.height;
+      m.position.set(Math.cos(a) * r, h + Math.sin(t * 0.25 + c.seed) * (animate ? 0.15 : 0), Math.sin(a) * r);
+      m.scale.setScalar(c.scale * (1 + (spread - 1) * 0.6));
       m.rotation.y = -a + Math.PI / 2;
     });
   });

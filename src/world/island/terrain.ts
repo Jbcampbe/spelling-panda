@@ -6,30 +6,19 @@
 import * as THREE from 'three';
 import { smoothstep } from '../random';
 import { snoise } from '../geom';
-import {
-  BAMBOO,
-  BUSHES,
-  POND,
-  RIM,
-  ROCKS,
-  TREES,
-  edgeRadius,
-  heightAt,
-  pondDistance,
-} from './layout';
+import { RIM, type IslandLayout } from './layout';
 
 const SEG = 128;
 const TOP_RINGS = 22;
 const RIM_STEPS = 6;
 
-const GRASS_A = new THREE.Color('#a6d98c');
-const GRASS_B = new THREE.Color('#8fcb7e');
-const GRASS_LIGHT = new THREE.Color('#bfe6a0');
-const GRASS_EDGE = new THREE.Color('#86c078');
 const SAND = new THREE.Color('#eedcb2');
+const BEACH = new THREE.Color('#f3dfb4');
+const PETALS = new THREE.Color('#f7c9d6');
+const MOSS = new THREE.Color('#6fa767');
 const POND_BED = new THREE.Color('#9fcfc0');
 
-/** Strata from top (just under the grass lip) to the tip. */
+/** Default strata from top (just under the grass lip) to the tip. */
 const LAYERS = [
   { h: 0.5, rf: 0.985, color: '#a67c63' },
   { h: 0.75, rf: 0.9, color: '#c8977a' },
@@ -39,35 +28,54 @@ const LAYERS = [
   { h: 0.75, rf: 0.18, color: '#a9918a' },
 ];
 
-const AO_SOURCES = [
-  ...TREES.map((t) => ({ x: t.x, z: t.z, r: t.r * 1.35, k: 0.32 })),
-  ...BAMBOO.map((b) => ({ x: b.x, z: b.z, r: b.r * 1.3, k: 0.28 })),
-  ...ROCKS.map((r) => ({ x: r.x, z: r.z, r: r.r * 1.1, k: 0.3 })),
-  ...BUSHES.map((b) => ({ x: b.x, z: b.z, r: b.r * 1.15, k: 0.28 })),
-];
-
-function topColor(x: number, z: number, edgeT: number): THREE.Color {
-  const n = snoise(x * 0.55, 0.3, z * 0.55) * 0.5 + 0.5;
-  const n2 = snoise(x * 1.7 + 3, 1.1, z * 1.7 - 2) * 0.5 + 0.5;
-  const c = GRASS_A.clone().lerp(GRASS_B, smoothstep(0.35, 0.75, n));
-  c.lerp(GRASS_LIGHT, smoothstep(0.62, 0.95, n2) * 0.45);
-  // Darker grass rolling over the rim.
-  c.lerp(GRASS_EDGE, edgeT * 0.6);
-  // Sandy shore around the pond.
-  const pd = pondDistance(x, z);
-  const shore = smoothstep(POND.r * 1.42, POND.r * 1.02, pd);
-  c.lerp(SAND, shore * 0.9);
-  c.lerp(POND_BED, smoothstep(POND.r * 0.92, POND.r * 0.62, pd));
-  // Baked contact darkening around decor bases.
-  let ao = 1;
-  for (const s of AO_SOURCES) {
-    const d = Math.hypot(x - s.x, z - s.z);
-    ao -= s.k * (1 - smoothstep(s.r * 0.6, s.r * 1.9, d));
-  }
-  return c.multiplyScalar(Math.max(0.6, ao));
+function painter(layout: IslandLayout) {
+  const pal = layout.palette;
+  const GRASS_A = new THREE.Color(pal.a);
+  const GRASS_B = new THREE.Color(pal.b);
+  const GRASS_LIGHT = new THREE.Color(pal.light);
+  const GRASS_EDGE = new THREE.Color(pal.edge);
+  const ao = [
+    ...layout.trees.map((t) => ({ x: t.x, z: t.z, r: t.r * 1.35, k: 0.32 })),
+    ...layout.bamboo.map((b) => ({ x: b.x, z: b.z, r: b.r * 1.3, k: 0.28 })),
+    ...layout.rocks.map((r) => ({ x: r.x, z: r.z, r: r.r * 1.1, k: 0.3 })),
+    ...layout.bushes.map((b) => ({ x: b.x, z: b.z, r: b.r * 1.15, k: 0.28 })),
+    ...(layout.features.giants ?? []).map((g) => ({ x: g.x, z: g.z, r: g.stemR * 2.4, k: 0.3 })),
+    ...(layout.features.palms ?? []).map((p) => ({ x: p.x, z: p.z, r: 0.35, k: 0.25 })),
+  ];
+  return function topColor(x: number, z: number, edgeT: number): THREE.Color {
+    const n = snoise(x * 0.55, 0.3, z * 0.55) * 0.5 + 0.5;
+    const n2 = snoise(x * 1.7 + 3, 1.1, z * 1.7 - 2) * 0.5 + 0.5;
+    const c = GRASS_A.clone().lerp(GRASS_B, smoothstep(0.35, 0.75, n));
+    c.lerp(GRASS_LIGHT, smoothstep(0.62, 0.95, n2) * 0.45);
+    const surf = layout.surface?.(x, z);
+    if (surf?.moss) c.lerp(MOSS, surf.moss * 0.55);
+    if (surf?.petals) c.lerp(PETALS, surf.petals * 0.7);
+    // Darker grass rolling over the rim.
+    c.lerp(GRASS_EDGE, edgeT * 0.6);
+    if (surf?.sand) c.lerp(BEACH, surf.sand * 0.92);
+    // Sandy shore around each pond.
+    for (const p of layout.ponds) {
+      const pd = Math.hypot(x - p.x, z - p.z);
+      const shore = smoothstep(p.r * 1.42, p.r * 1.02, pd);
+      c.lerp(SAND, shore * 0.9);
+      c.lerp(POND_BED, smoothstep(p.r * 0.92, p.r * 0.62, pd));
+    }
+    // Baked contact darkening around decor bases.
+    let k = 1;
+    for (const s of ao) {
+      const d = Math.hypot(x - s.x, z - s.z);
+      k -= s.k * (1 - smoothstep(s.r * 0.6, s.r * 1.9, d));
+    }
+    return c.multiplyScalar(Math.max(0.6, k));
+  };
 }
 
-export function buildTerrain(): THREE.BufferGeometry {
+export function buildTerrain(layout: IslandLayout): THREE.BufferGeometry {
+  const { edgeRadius, heightAt } = layout;
+  const topColor = painter(layout);
+  const strata = LAYERS.map((L, i) => ({ ...L, color: layout.strata?.[i] ?? L.color }));
+  const GRASS_EDGE = new THREE.Color(layout.palette.edge);
+  const sandRim = (x: number, z: number) => layout.surface?.(x, z).sand ?? 0;
   const positions: number[] = [];
   const colors: number[] = [];
   const rows: number[] = []; // start index of each ring
@@ -115,9 +123,9 @@ export function buildTerrain(): THREE.BufferGeometry {
   // Underside strata. Each layer bulges slightly then tucks in, giving soft ledges.
   let depth = 0;
   const STEPS = 6;
-  for (let li = 0; li < LAYERS.length; li++) {
-    const L = LAYERS[li];
-    const nextRf = li + 1 < LAYERS.length ? LAYERS[li + 1].rf : 0.02;
+  for (let li = 0; li < strata.length; li++) {
+    const L = strata[li];
+    const nextRf = li + 1 < strata.length ? strata[li + 1].rf : 0.02;
     const base = new THREE.Color(L.color);
     for (let s = 1; s <= STEPS; s++) {
       rows.push(positions.length / 3);
@@ -142,7 +150,7 @@ export function buildTerrain(): THREE.BufferGeometry {
         // Soft shading: darker just under each ledge, lighter towards its bulge.
         c.multiplyScalar(0.84 + 0.2 * Math.sin(Math.PI * Math.min(1, u * 1.2)));
         c.multiplyScalar(0.96 + 0.08 * snoise(th * 4, d * 2, li));
-        if (li === 0 && u < 0.35) c.lerp(GRASS_EDGE, (1 - u / 0.35) * 0.55);
+        if (li === 0 && u < 0.35) c.lerp(sandRim(ex, ez) > 0.5 ? BEACH : GRASS_EDGE, (1 - u / 0.35) * 0.55);
         push(Math.cos(th) * r, y, Math.sin(th) * r, c);
       }
     }

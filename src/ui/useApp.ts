@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sfx } from '../audio/sfxEngine';
 import { applyResults } from '../game/progress';
-import { ISLAND_CAP, placeNewPanda, togglePanda } from '../game/island';
+import { capacityFor, completesWorld, migrateWorld, placeNewPanda, togglePanda } from '../game/island';
 import { normaliseName } from '../game/names';
 import { rewardFor, scoreLesson, type LessonScore } from '../game/scoring';
 import { createSpeechProvider, type AppSpeechProvider } from '../speech';
@@ -21,6 +21,7 @@ import {
   type WordEntry,
   type WordResult,
 } from '../types';
+import type { WorldShow } from '../world/types';
 import { newId } from './util';
 
 export interface LessonSetup {
@@ -45,11 +46,6 @@ export type Screen =
   | { name: 'newPandaName'; color: PandaColor; sparkly: boolean }
   | { name: 'pandaBook' }
   | { name: 'parent' };
-
-export interface Arrival {
-  pandaId: string;
-  evicted: string[];
-}
 
 function applySettings(s: DeviceSettings, speech: AppSpeechProvider) {
   sfx.setSfxEnabled(s.sfxEnabled);
@@ -104,11 +100,12 @@ export function useApp() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [pandas, setPandas] = useState<Panda[]>([]);
   const [screen, setScreen] = useState<Screen>({ name: 'loading' });
-  const [arrival, setArrival] = useState<Arrival | null>(null);
-  const [worldCap, setWorldCap] = useState(ISLAND_CAP);
+  const [show, setShow] = useState<WorldShow | null>(null);
   const ambientBeforeMute = useRef(false);
 
-  const cap = Math.min(ISLAND_CAP, worldCap);
+  const islets = profile?.islets ?? [];
+  /** Pandas the world holds right now (home island plus unlocked islets). */
+  const cap = capacityFor(islets.length);
 
   // Boot: persistent storage (R-PLT-7), settings, profiles.
   useEffect(() => {
@@ -165,11 +162,43 @@ export function useApp() {
 
   const go = useCallback((s: Screen) => setScreen(s), []);
 
-  const selectProfile = async (p: Profile) => {
-    const list = await repo.listPandas(p.id);
+  const replaceProfile = (p: Profile) => {
     setProfile(p);
+    setProfiles((l) => l.map((x) => (x.id === p.id ? p : x)));
+  };
+
+  const selectProfile = async (p: Profile) => {
+    let list = await repo.listPandas(p.id);
+    let next = p;
+    let welcome: WorldShow | null = null;
+    if (!p.islets) {
+      // Saved before the world could grow: unlock the islets its pandas need and bring
+      // pandas back from the Book, with a one-time welcome-back sequence.
+      const now = Date.now();
+      const m = migrateWorld(list, now);
+      const onIsland = list.filter((x) => x.onIsland).length + m.returned.length;
+      const complete = completesWorld(onIsland, m.islets.length, false);
+      next = { ...p, islets: m.islets, ...(complete ? { worldCompleteAt: now } : {}) };
+      try {
+        await repo.saveWorld(next, m.returned);
+        const back = new Map(m.returned.map((r) => [r.id, r]));
+        list = list.map((x) => back.get(x.id) ?? x);
+        if (m.islets.length > 0 || m.returned.length > 0) {
+          welcome = {
+            key: `welcome-${now}`,
+            rise: m.islets.map((_, i) => i),
+            returning: m.returned.map((r) => r.id),
+            complete,
+          };
+        }
+      } catch (err) {
+        console.error('Could not grow the world', err);
+        next = p;
+      }
+    }
+    replaceProfile(next);
     setPandas(list);
-    setArrival(null);
+    setShow(welcome);
     setScreen({ name: 'home' });
   };
 
@@ -177,14 +206,20 @@ export function useApp() {
     speech.cancel();
     setProfile(null);
     setPandas([]);
-    setArrival(null);
+    setShow(null);
     setScreen({ name: 'profilePicker' });
   };
 
   const createProfile = async (name: string, color: PandaColor, pandaName: string) => {
     const now = Date.now();
     const pandaId = newId();
-    const p: Profile = { id: newId(), name: normaliseName(name), avatarPandaId: pandaId, createdAt: now };
+    const p: Profile = {
+      id: newId(),
+      name: normaliseName(name),
+      avatarPandaId: pandaId,
+      createdAt: now,
+      islets: [],
+    };
     const starter: Panda = {
       id: pandaId,
       profileId: p.id,
@@ -199,7 +234,7 @@ export function useApp() {
     setProfiles((l) => [...l, p]);
     setProfile(p);
     setPandas([starter]);
-    setArrival(null);
+    setShow(null);
     setScreen({ name: 'home' });
   };
 
@@ -281,20 +316,46 @@ export function useApp() {
       islandSince: now,
       ...(sparkly ? { sparkly: true } : {}),
     };
-    const rows = placeNewPanda(pandas, panda, cap, now);
-    await repo.putPandas(rows);
+    const { rows, newIslet, evicted } = placeNewPanda(pandas, panda, islets, now);
+    const grown = newIslet ? [...islets, newIslet] : islets;
+    const onIsland = pandas.filter((p) => p.onIsland).length + 1 - evicted.length;
+    const complete = completesWorld(onIsland, grown.length, !!profile.worldCompleteAt);
+    if (newIslet || complete) {
+      const next: Profile = { ...profile, islets: grown, ...(complete ? { worldCompleteAt: now } : {}) };
+      await repo.saveWorld(next, rows);
+      replaceProfile(next);
+    } else {
+      await repo.putPandas(rows);
+    }
     mergePandas(rows);
-    setArrival({ pandaId: panda.id, evicted: rows.slice(1).map((r) => r.id) });
+    setShow({
+      key: `arrival-${panda.id}`,
+      rise: newIslet ? [grown.length - 1] : undefined,
+      arrivalPandaId: panda.id,
+      arrivalIslet: newIslet ? grown.length - 1 : undefined,
+      evicted,
+      complete,
+    });
     setScreen({ name: 'home' });
   };
 
   const toggleIsland = async (id: string): Promise<ToggleOutcome> => {
+    if (!profile) return 'off';
     const res = togglePanda(pandas, id, cap, Date.now());
     if (!res.ok) return 'full';
     if (res.changed.length === 0) return 'off';
-    await repo.putPandas(res.changed);
+    const added = res.changed[0].onIsland;
+    const onIsland = pandas.filter((p) => p.onIsland).length + (added ? 1 : -1);
+    if (added && completesWorld(onIsland, islets.length, !!profile.worldCompleteAt)) {
+      const next: Profile = { ...profile, worldCompleteAt: Date.now() };
+      await repo.saveWorld(next, res.changed);
+      replaceProfile(next);
+      setShow({ key: `complete-${next.worldCompleteAt}`, complete: true });
+    } else {
+      await repo.putPandas(res.changed);
+    }
     mergePandas(res.changed);
-    return res.changed[0].onIsland ? 'on' : 'off';
+    return added ? 'on' : 'off';
   };
 
   const updateSettings = (patch: Partial<DeviceSettings>) => {
@@ -321,11 +382,11 @@ export function useApp() {
     profile,
     pandas,
     screen,
-    arrival,
+    show,
+    islets,
     cap,
     go,
-    setWorldCap,
-    clearArrival: () => setArrival(null),
+    clearShow: () => setShow(null),
     selectProfile,
     switchProfile,
     createProfile,

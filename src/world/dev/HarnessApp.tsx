@@ -1,6 +1,8 @@
 /* Dev-only harness app for the 3D world. */
 import { useCallback, useEffect, useState } from 'react';
-import type { Panda, PandaColor } from '../../types';
+import { nextTerrain } from '../../game/island';
+import { ISLET_TERRAINS, type IsletTerrain, type Panda, type PandaColor } from '../../types';
+import type { WorldShow } from '../types';
 import PandaPreview from '../PandaPreview';
 import World from '../World';
 import { getPandaPortrait } from '../portrait';
@@ -25,8 +27,12 @@ declare global {
     __pw: {
       taps: string[];
       arrivalsDone: number;
-      cap: number;
       arrive: () => void;
+      /** Unlock the next islet with a new panda on it (the full show). */
+      grow: () => void;
+      /** Play the world-complete celebration. */
+      complete: () => void;
+      showDone: number;
       evict: (id: string) => void;
       setPreviewColor: (c: PandaColor) => void;
       setDimmed: (d: boolean) => void;
@@ -35,18 +41,25 @@ declare global {
   }
 }
 
-let lastCap = 0;
 const params = new URLSearchParams(location.search);
 const tierParam = params.get('tier');
 const count = Number(params.get('n') ?? 10);
 const ui = params.get('ui') !== '0';
 /** `?still=1` turns on reduced motion (no idle camera drift), handy for poking at pandas. */
 const still = params.get('still') === '1';
+/** `?islets=3` (count) or `?islets=forest,pond` (terrains) starts with islets unlocked. */
+const isletParam = params.get('islets');
+const startIslets: IsletTerrain[] = !isletParam
+  ? []
+  : /^\d+$/.test(isletParam)
+    ? ISLET_TERRAINS.slice(0, Number(isletParam))
+    : (isletParam.split(',') as IsletTerrain[]);
 
 export default function HarnessApp() {
   const [pandas, setPandas] = useState(() => Array.from({ length: count }, (_, i) => makePanda(i)));
-  const [arrival, setArrival] = useState<string | undefined>();
-  const [evicted, setEvicted] = useState<string[]>([]);
+  const [islets, setIslets] = useState<IsletTerrain[]>(startIslets);
+  const [show, setShow] = useState<WorldShow | undefined>();
+  const [complete, setComplete] = useState(params.get('rainbow') === '1');
   const [previewColor, setPreviewColor] = useState<PandaColor>('rose');
   const [dimmed, setDimmed] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -62,8 +75,22 @@ export default function HarnessApp() {
       const p = makePanda(ps.length + 100);
       p.color = 'golden';
       p.name = 'Sunny';
-      setArrival(p.id);
+      setShow({ key: p.id, arrivalPandaId: p.id });
       return [...ps, p];
+    });
+  }, []);
+  const grow = useCallback(() => {
+    setIslets((is) => {
+      const t = nextTerrain(is);
+      if (!t) return is;
+      const next = [...is, t];
+      setPandas((ps) => {
+        const p = makePanda(ps.length + 200);
+        p.name = 'Pip';
+        setShow({ key: p.id, rise: [next.length - 1], arrivalPandaId: p.id, arrivalIslet: next.length - 1 });
+        return [...ps, p];
+      });
+      return next;
     });
   }, []);
 
@@ -71,35 +98,38 @@ export default function HarnessApp() {
     window.__pw = {
       taps: [],
       arrivalsDone: 0,
-      cap: lastCap,
+      showDone: 0,
       arrive,
+      grow,
+      complete: () => {
+        setComplete(true);
+        setShow({ key: `complete-${Date.now()}`, complete: true });
+      },
       evict: (id) => {
-        setEvicted((e) => [...e, id]);
+        setShow({ key: `evict-${id}`, evicted: [id] });
         setTimeout(() => setPandas((ps) => ps.filter((p) => p.id !== id)), 50);
       },
       setPreviewColor,
       setDimmed,
       setPaused,
     };
-  }, [arrive]);
+  }, [arrive, grow]);
 
   return (
     <div style={{ position: 'fixed', inset: 0 }}>
       <World
         pandas={pandas}
+        islets={islets}
+        worldComplete={complete}
         paused={paused}
         dimmed={dimmed}
-        arrivalPandaId={arrival}
-        onArrivalDone={() => {
-          window.__pw.arrivalsDone++;
-          setArrival(undefined);
+        show={show}
+        onShowDone={() => {
+          window.__pw.showDone++;
+          if (show?.arrivalPandaId) window.__pw.arrivalsDone++;
+          setShow(undefined);
         }}
-        evictedPandaIds={evicted}
         onPandaTap={(p) => window.__pw.taps.push(p.name)}
-        onPandaCapChange={(c) => {
-          lastCap = c;
-          if (window.__pw) window.__pw.cap = c;
-        }}
         forceQualityTier={tierParam === null ? undefined : Number(tierParam)}
         reducedMotion={still ? true : undefined}
       />

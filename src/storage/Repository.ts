@@ -20,6 +20,12 @@ export interface Repository {
   /** Delete a profile and ALL its data (pandas, progress, cycles) atomically. */
   deleteProfile(profileId: string): Promise<void>;
 
+  /**
+   * Save a profile's world in one transaction: the profile row (its islets) together with any
+   * panda rows that changed with it (a new panda, pandas brought back or sent to the Book).
+   */
+  saveWorld(profile: Profile, pandas: Panda[]): Promise<void>;
+
   // Pandas
   listPandas(profileId: string): Promise<Panda[]>; // ordered by earnedAt
   /** Replace/insert several pandas in one transaction (used for island toggles and arrivals). */
