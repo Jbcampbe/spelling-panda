@@ -1,6 +1,6 @@
-import type { WordEntry } from '../types';
+import { LANGUAGE_TAG, type Language, type WordEntry } from '../types';
 import type { SpeakingListener, SpeechProvider } from './SpeechProvider';
-import { listUsVoices, pickVoice } from './voiceSelect';
+import { listUsVoices, listVoicesFor, pickVoice } from './voiceSelect';
 
 export const WORD_RATE = 0.85;
 export const SENTENCE_RATE = 0.9;
@@ -67,16 +67,21 @@ export class WebSpeechProvider implements SpeechProvider {
   }
 
   speakWord(word: WordEntry, opts?: { onStart?: () => void }): Promise<void> {
-    return this.speak(word.word, WORD_RATE, opts?.onStart);
+    return this.speak(word.spoken ?? word.word, WORD_RATE, word.lang, opts?.onStart);
   }
 
   speakSentence(word: WordEntry): Promise<void> {
-    return this.speak(word.sentence, SENTENCE_RATE);
+    return this.speak(word.sentence, SENTENCE_RATE, word.lang);
   }
 
-  /** Parent voice test (R-SPK-8); optional explicit voice URI to audition. */
-  speakTest(text: string, voiceURI?: string): Promise<void> {
-    return this.speak(text, WORD_RATE, undefined, voiceURI);
+  speakMeaning(word: WordEntry): Promise<void> {
+    if (!word.meaning) return Promise.resolve();
+    return this.speak(word.meaning, SENTENCE_RATE, 'en');
+  }
+
+  /** Parent voice test (R-SPK-8); optional explicit voice URI to audition (English only). */
+  speakTest(text: string, voiceURI?: string, lang: Language = 'en'): Promise<void> {
+    return this.speak(text, WORD_RATE, lang, undefined, voiceURI);
   }
 
   cancel(): void {
@@ -87,7 +92,13 @@ export class WebSpeechProvider implements SpeechProvider {
     cur?.finish();
   }
 
-  private speak(text: string, rate: number, onStart?: () => void, voiceURI?: string): Promise<void> {
+  private speak(
+    text: string,
+    rate: number,
+    lang: Language,
+    onStart?: () => void,
+    voiceURI?: string,
+  ): Promise<void> {
     const synth = this.synth();
     if (!synth) return Promise.resolve();
     // R-SPK-5: cancel any in-progress utterance (also works around Chrome's stuck queue).
@@ -96,10 +107,14 @@ export class WebSpeechProvider implements SpeechProvider {
 
     return new Promise<void>((resolve) => {
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'en-US';
+      u.lang = LANGUAGE_TAG[lang];
       u.rate = rate;
       u.pitch = PITCH;
-      const voice = pickVoice(this.voices, voiceURI ?? this.voiceURI);
+      // The parent's voice choice is an English voice; other languages pick the best match.
+      const voice =
+        lang === 'en'
+          ? pickVoice(this.voices, voiceURI ?? this.voiceURI)
+          : listVoicesFor(this.voices, LANGUAGE_TAG[lang])[0];
       if (voice) {
         u.voice = voice;
         u.lang = voice.lang;

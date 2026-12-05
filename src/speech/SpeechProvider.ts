@@ -5,6 +5,8 @@ export interface SpeechProvider {
   isAvailable(): boolean;
   speakWord(word: WordEntry, opts?: { onStart?: () => void }): Promise<void>;
   speakSentence(word: WordEntry): Promise<void>;
+  /** Reads the word's short English meaning in an English voice (pt and fr words only). */
+  speakMeaning(word: WordEntry): Promise<void>;
   cancel(): void;
 }
 

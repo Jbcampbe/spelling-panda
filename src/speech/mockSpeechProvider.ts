@@ -2,7 +2,7 @@ import type { WordEntry } from '../types';
 import type { SpeechProvider } from './SpeechProvider';
 
 export interface MockSpeechCall {
-  kind: 'word' | 'sentence' | 'cancel';
+  kind: 'word' | 'sentence' | 'meaning' | 'cancel';
   wordId?: string;
 }
 
@@ -23,6 +23,10 @@ export class MockSpeechProvider implements SpeechProvider {
   }
   speakSentence(word: WordEntry): Promise<void> {
     this.calls.push({ kind: 'sentence', wordId: word.id });
+    return new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  speakMeaning(word: WordEntry): Promise<void> {
+    this.calls.push({ kind: 'meaning', wordId: word.id });
     return new Promise((resolve) => setTimeout(resolve, 5));
   }
   cancel(): void {

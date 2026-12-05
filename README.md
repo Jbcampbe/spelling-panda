@@ -1,6 +1,6 @@
 # Panda World Spelling
 
-Panda World Spelling is a spelling game for young children. A child hears a word, types it on an on-screen keyboard, and gets a sentence hint if they need one. Each lesson has 10 words across three levels: Easy, Medium and Hard. Every 8 or 10 correct answers earns a panda for the child's island. The app is a Progressive Web App (PWA). It works offline after the first load and can be added to a home screen.
+Panda World Spelling is a spelling game for young children. A child hears a word, types it on an on-screen keyboard, and gets a sentence hint if they need one. Lessons are in US English, Brazilian Portuguese or French; the child picks a flag before each lesson. Each lesson has 10 words across three levels: Easy, Medium and Hard. Every 8 or 10 correct answers earns a panda for the child's island. The app is a Progressive Web App (PWA). It works offline after the first load and can be added to a home screen.
 
 ## Local development
 
@@ -23,17 +23,17 @@ Open the URL that Vite prints (usually http://localhost:5173).
 | `npm run lint`           | Run ESLint.                                                   |
 | `npm run format`         | Format the project with Prettier.                             |
 | `npm run typecheck`      | Run the TypeScript compiler in build mode.                    |
-| `npm run validate:words` | Check the word library files.                                 |
+| `npm run validate:words` | Check the word library files. Add `-- --lang pt` or `-- --level easy` to check one part. |
 
 ## Editing the word library
 
-Words live in three files:
+Words live in one folder per language, with one file per level:
 
-- `src/data/words/easy.json`
-- `src/data/words/medium.json`
-- `src/data/words/hard.json`
+- `src/data/words/en/{easy,medium,hard}.json` (US English)
+- `src/data/words/pt/{easy,medium,hard}.json` (Brazilian Portuguese)
+- `src/data/words/fr/{easy,medium,hard}.json` (French)
 
-Each file is a JSON array of entries. An entry looks like this:
+Each file is a JSON array of entries. An English entry looks like this:
 
 ```json
 {
@@ -46,9 +46,29 @@ Each file is a JSON array of entries. An entry looks like this:
 }
 ```
 
-- `id` must be unique and never reused for a different word.
-- `word` uses lowercase letters a to z only. No capitals, names, contractions or hyphens.
-- `level` is `easy`, `medium` or `hard`. `grade` must match the level: Easy uses K or 1, Medium uses 2 or 3, Hard uses 4 or 5.
+A Portuguese or French entry has two more fields:
+
+```json
+{
+  "id": "fr-hard-chœur",
+  "word": "chœur",
+  "spoken": "le chœur",
+  "level": "hard",
+  "grade": "CM2",
+  "sentence": "Le chœur de l'école chante au concert.",
+  "meaning": "choir",
+  "homophoneGroup": "chœur-cœur"
+}
+```
+
+- `id` must be unique and never reused for a different word. Portuguese and French ids start with the language and level, such as `pt-easy-` or `fr-hard-`.
+- `word` is lowercase. English uses a to z only. Portuguese and French also allow their accented letters (the ones on the keyboard's long-press pop-ups). No capitals, names, contractions, hyphens or apostrophes.
+- `level` is `easy`, `medium` or `hard`. `grade` must match the level:
+  - English: Easy uses K or 1, Medium uses 2 or 3, Hard uses 4 or 5.
+  - Portuguese (school year, 1º–5º ano): Easy uses 1 or 2, Medium uses 3 or 4, Hard uses 5.
+  - French: Easy uses CP or CE1, Medium uses CE2 or CM1, Hard uses CM2.
+- `spoken` is optional. It is what the voice says instead of the word. Use it for nouns with their article (`o pão`, `l'arbre`) so words that sound alike can be told apart. It must contain the word once and have at most 3 words.
+- `meaning` is required for Portuguese and French. It is a short English meaning (16 words or fewer), spoken when the child presses the US flag button.
 - `sentence` has 5 to 14 words. It must use the word exactly once, in the same form.
 - `homophoneGroup` is optional. Words that sound the same (for example bear and bare) share a tag. Each tag needs at least two words, and their sentences must make the meaning clear.
 
@@ -56,8 +76,8 @@ Content rules (from the spec, section 14):
 
 - Use family-friendly words and sentences only.
 - Do not use heteronyms (words spelled the same but said differently, such as read, lead or wind).
-- Do not include words with two accepted US spellings (such as gray and grey).
-- Each level should hold about 500 words.
+- Do not include words with two accepted spellings (such as gray and grey, or French clé and clef). French words where the 1990 reform only drops a circumflex on i or u (boîte, boite) are fine: the app accepts both.
+- Each level should hold about 500 words in each language.
 
 After you edit a file, run:
 
@@ -85,6 +105,10 @@ scripts/    Build-time checks (word validator)
 ## Testing without speech
 
 Add `?mockSpeech=1` to the URL, for example `http://localhost:5173/?mockSpeech=1`. The app then uses a mock speech provider instead of the browser's voices. This is useful on desktops or in automated tests.
+
+## Voices
+
+When online, words are spoken by ElevenLabs voices through `/api/tts`. Put `ELEVENLABS_API_KEY` in `.env.local` for local development, or in the Vercel project settings. Each language has a default voice. To use another one, set `ELEVENLABS_VOICE_ID` (English), `ELEVENLABS_VOICE_ID_PT` or `ELEVENLABS_VOICE_ID_FR`. Voices from the ElevenLabs library, such as native Portuguese and French voices, need a paid ElevenLabs plan. Without a key, or offline, the app uses the device's own voices.
 
 ## Deploy to Vercel
 

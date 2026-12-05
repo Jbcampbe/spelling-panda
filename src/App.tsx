@@ -9,6 +9,7 @@ import ColorStep from './ui/screens/ColorStep';
 import CreateProfile from './ui/screens/CreateProfile';
 import Home from './ui/screens/Home';
 import Lesson from './ui/screens/Lesson';
+import LanguagePicker from './ui/screens/LanguagePicker';
 import LevelPicker from './ui/screens/LevelPicker';
 import NameEntry from './ui/screens/NameEntry';
 import PandaBook from './ui/screens/PandaBook';
@@ -53,7 +54,9 @@ export default function App() {
   const { screen, profile, pandas } = app;
 
   const avatarColor = pandas.find((p) => p.id === profile?.avatarPandaId)?.color ?? 'classic';
-  const dimmed = screen.name === 'levelPicker' || screen.name === 'lesson' || screen.name === 'results';
+  const dimmed =
+    screen.name === 'languagePicker' ||
+    screen.name === 'levelPicker' || screen.name === 'lesson' || screen.name === 'results';
 
   let content;
   switch (screen.name) {
@@ -84,11 +87,19 @@ export default function App() {
           profile={profile}
           avatarColor={avatarColor}
           muted={!app.settings.sfxEnabled && !app.settings.ambientEnabled}
-          onPlay={() => app.go({ name: 'levelPicker' })}
+          onPlay={() => app.go({ name: 'languagePicker' })}
           onBook={() => app.go({ name: 'pandaBook' })}
           onSwitch={app.switchProfile}
           onMute={app.toggleMute}
           onParent={() => app.go({ name: 'parent' })}
+        />
+      );
+      break;
+    case 'languagePicker':
+      content = (
+        <LanguagePicker
+          onBack={() => app.go({ name: 'home' })}
+          onPick={(lang) => app.go({ name: 'levelPicker', lang })}
         />
       );
       break;
@@ -98,7 +109,8 @@ export default function App() {
           repo={app.repo}
           speech={app.speech}
           profile={profile}
-          onBack={() => app.go({ name: 'home' })}
+          lang={screen.lang}
+          onBack={() => app.go({ name: 'languagePicker' })}
           onStart={(setup) => app.go({ name: 'lesson', setup })}
         />
       );
@@ -115,7 +127,12 @@ export default function App() {
       break;
     case 'results':
       content = (
-        <Results score={screen.score} reward={screen.reward} onContinue={() => app.afterResults(screen.reward)} />
+        <Results
+          lang={screen.lang}
+          score={screen.score}
+          reward={screen.reward}
+          onContinue={() => app.afterResults(screen.reward)}
+        />
       );
       break;
     case 'newPandaColor':

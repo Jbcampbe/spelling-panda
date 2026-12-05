@@ -1,6 +1,7 @@
 import {
   DEFAULT_SETTINGS,
   type DeviceSettings,
+  type Language,
   type Level,
   type LevelCycle,
   type Panda,
@@ -19,7 +20,7 @@ export function createMemoryRepository(): Repository {
 
   const copy = <T>(v: T): T => structuredClone(v);
   const pKey = (p: { profileId: string; wordId: string }) => `${p.profileId}|${p.wordId}`;
-  const cKey = (profileId: string, level: Level) => `${profileId}|${level}`;
+  const cKey = (profileId: string, lang: Language, level: Level) => `${profileId}|${lang}|${level}`;
 
   return {
     async listProfiles() {
@@ -49,12 +50,12 @@ export function createMemoryRepository(): Repository {
         .filter((p) => p.profileId === profileId && p.level === level)
         .map(copy);
     },
-    async getLevelCycle(profileId, level) {
-      return copy(cycles.get(cKey(profileId, level)) ?? { profileId, level, cycle: 1 });
+    async getLevelCycle(profileId, lang, level) {
+      return copy(cycles.get(cKey(profileId, lang, level)) ?? { profileId, lang, level, cycle: 1 });
     },
     async commitLesson({ progress: rows, cycle, pandas: pandaRows }) {
       for (const p of rows) progress.set(pKey(p), copy(p));
-      if (cycle) cycles.set(cKey(cycle.profileId, cycle.level), copy(cycle));
+      if (cycle) cycles.set(cKey(cycle.profileId, cycle.lang, cycle.level), copy(cycle));
       for (const p of pandaRows ?? []) pandas.set(p.id, copy(p));
     },
     async getSettings() {

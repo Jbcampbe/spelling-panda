@@ -1,6 +1,6 @@
 import type { ReactNode, SVGProps } from 'react';
 import { PANDA_COLOR_HEX, WHITE_FUR_HEX } from '../world/colors';
-import type { PandaColor } from '../types';
+import type { Language, PandaColor } from '../types';
 
 interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'children'> {
   size?: number;
@@ -241,6 +241,51 @@ export function PandaFace({ color = 'classic', size = 64 }: { color?: PandaColor
       <circle cx="41" cy="31" r="2.200" fill="#fff" />
       <ellipse cx="32" cy="41" rx="4.500" ry="3.200" fill={dark} />
       <path d="M27 46c2 2.500 8 2.500 10 0" fill="none" stroke={dark} strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Flag for each lesson language, drawn in a rounded 3:2 frame (SVG: emoji flags don't show on Windows). */
+export function FlagIcon({ lang, width = 72 }: { lang: Language; width?: number }) {
+  const h = (width * 2) / 3;
+  const clip = `flag-clip-${lang}`;
+  return (
+    <svg width={width} height={h} viewBox="0 0 60 40" aria-hidden="true" focusable="false" className="flag">
+      <defs>
+        <clipPath id={clip}>
+          <rect width="60" height="40" rx="6" />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clip})`}>
+        {lang === 'en' && (
+          <>
+            <rect width="60" height="40" fill="#fff" />
+            {Array.from({ length: 7 }, (_, i) => (
+              <rect key={i} y={(i * 2 * 40) / 13} width="60" height={40 / 13} fill="#c8323c" />
+            ))}
+            <rect width="26" height={(7 * 40) / 13} fill="#2f3f7f" />
+            {Array.from({ length: 12 }, (_, i) => (
+              <circle key={i} cx={3.5 + (i % 4) * 6.3} cy={3.6 + Math.floor(i / 4) * 6.3} r="1.2" fill="#fff" />
+            ))}
+          </>
+        )}
+        {lang === 'pt' && (
+          <>
+            <rect width="60" height="40" fill="#1f9e4f" />
+            <polygon points="30,5 55,20 30,35 5,20" fill="#f7d031" />
+            <circle cx="30" cy="20" r="8.6" fill="#24307a" />
+            <path d="M21.8 18.4 Q30 15.6 38.3 21.2" stroke="#fff" strokeWidth="1.6" fill="none" />
+          </>
+        )}
+        {lang === 'fr' && (
+          <>
+            <rect width="20" height="40" fill="#2f4ea1" />
+            <rect x="20" width="20" height="40" fill="#fff" />
+            <rect x="40" width="20" height="40" fill="#e1404a" />
+          </>
+        )}
+      </g>
+      <rect width="60" height="40" rx="6" fill="none" stroke="rgba(0,0,0,0.12)" strokeWidth="1" />
     </svg>
   );
 }

@@ -1,26 +1,29 @@
 import { useEffect, useMemo } from 'react';
 import { sfx } from '../../audio/sfxEngine';
 import type { LessonScore } from '../../game/scoring';
-import type { Reward } from '../../types';
+import type { Language, Reward } from '../../types';
+import { LESSON_TEXT, type LessonStrings } from '../i18n';
 import { ArrowRightIcon, SparkleIcon, StarIcon } from '../icons';
 import { PandaFace } from '../icons';
 
 interface Props {
+  lang: Language;
   score: LessonScore;
   reward: Reward;
   onContinue: () => void;
 }
 
-function message(correct: number, total: number): string {
-  if (correct >= total) return 'Perfect! Amazing!';
-  if (correct >= 8) return 'Great job!';
-  if (correct >= 5) return 'Nice work!';
-  return 'Good try! Keep going!';
+function message(t: LessonStrings, correct: number, total: number): string {
+  if (correct >= total) return t.results.perfect;
+  if (correct >= 8) return t.results.great;
+  if (correct >= 5) return t.results.nice;
+  return t.results.keepGoing;
 }
 
 const CONFETTI_COLORS = ['#f5b942', '#ef8fa8', '#6fa8dc', '#6cc4a4', '#a58fd6', '#f08a6c'];
 
-export default function Results({ score, reward, onContinue }: Props) {
+export default function Results({ lang, score, reward, onContinue }: Props) {
+  const t = LESSON_TEXT[lang];
   const golden = reward.kind === 'golden';
   const earned = reward.kind !== 'none';
 
@@ -43,7 +46,7 @@ export default function Results({ score, reward, onContinue }: Props) {
   }, [golden, earned]);
 
   return (
-    <div className={`overlay overlay-center results${golden ? ' is-golden' : ''}`}>
+    <div className={`overlay overlay-center results${golden ? ' is-golden' : ''}`} lang={lang}>
       <div className="confetti" aria-hidden="true">
         {pieces.map((p, i) => (
           <i
@@ -60,18 +63,18 @@ export default function Results({ score, reward, onContinue }: Props) {
         ))}
       </div>
       <div className="card results-card">
-        <div className="score" aria-label={`${score.correct} out of ${score.total}`}>
+        <div className="score" aria-label={t.scoreOf(score.correct, score.total)}>
           <span className="score-num">{score.correct}</span>
           <span className="score-of">/{score.total}</span>
         </div>
-        <div className="stars" aria-label={`${score.stars} first-try stars`}>
+        <div className="stars" aria-label={t.stars(score.stars)}>
           {Array.from({ length: score.total }, (_, i) => (
             <span key={i} className={`star${i < score.stars ? ' on' : ''}`} style={{ animationDelay: `${i * 70}ms` }}>
               <StarIcon size={26} filled={i < score.stars} />
             </span>
           ))}
         </div>
-        <p className="encourage">{message(score.correct, score.total)}</p>
+        <p className="encourage">{message(t, score.correct, score.total)}</p>
         {earned && (
           <div className="reward-badge">
             {golden ? <SparkleIcon size={30} /> : null}
@@ -81,7 +84,7 @@ export default function Results({ score, reward, onContinue }: Props) {
             {golden ? <SparkleIcon size={30} /> : null}
           </div>
         )}
-        <button type="button" className="btn btn-primary btn-lg" aria-label="Continue" onClick={onContinue}>
+        <button type="button" className="btn btn-primary btn-lg" aria-label={t.continue} onClick={onContinue}>
           <ArrowRightIcon size={40} />
         </button>
       </div>

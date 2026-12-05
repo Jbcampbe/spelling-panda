@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { sfx } from '../../audio/sfxEngine';
+import { ACCENTS, isTypable } from '../../game/language';
 import { lastAttempt, newAttempt, outcomeOf, reveal, submitTry, type AttemptState } from '../../game/attempt';
 import type { AppSpeechProvider } from '../../speech';
 import { startEasyFlash } from '../../speech';
@@ -18,12 +19,14 @@ import {
   DotPending,
   EarIcon,
   EyeIcon,
+  FlagIcon,
   LeaveIcon,
   PlayIcon,
   SpeakerIcon,
   SproutIcon,
   TreeIcon,
 } from '../icons';
+import { LESSON_TEXT } from '../i18n';
 import { invalidatePrimed, takePrimed } from '../primed';
 import type { LessonSetup } from '../useApp';
 import { isMockSpeech } from '../util';
@@ -38,7 +41,8 @@ interface Props {
 const AUTO_ADVANCE_MS = 1200;
 
 export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
-  const { words, level } = setup;
+  const { words, level, lang } = setup;
+  const t = LESSON_TEXT[lang];
   const [idx, setIdx] = useState(0);
   const [attempt, setAttempt] = useState<AttemptState>(() => newAttempt(words[0]));
   const [results, setResults] = useState<WordResult[]>([]);
@@ -82,7 +86,8 @@ export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
     };
   }, [word, level]);
 
-  const entry = useTextEntry(20, !confirming, { onEnter: () => onEnter() });
+  const typable = useCallback((ch: string) => isTypable(lang, ch), [lang]);
+  const entry = useTextEntry(20, !confirming, { onEnter: () => onEnter() }, typable);
 
   const speakWord = () => {
     speech.speakWord(word).catch(() => {});
@@ -167,12 +172,12 @@ export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
   const LevelIcon = level === 'easy' ? SproutIcon : level === 'medium' ? BambooIcon : TreeIcon;
 
   return (
-    <div className={`lesson level-${level}`}>
+    <div className={`lesson level-${level}`} lang={lang}>
       <header className="lesson-top">
-        <button type="button" className="icon-btn glass" aria-label="Leave lesson" onClick={openConfirm}>
+        <button type="button" className="icon-btn glass" aria-label={t.leaveLesson} onClick={openConfirm}>
           <CloseIcon size={26} />
         </button>
-        <ol className="dots" aria-label={`Word ${idx + 1} of ${words.length}`}>
+        <ol className="dots" aria-label={t.wordOf(idx + 1, words.length)}>
           {words.map((w, i) => {
             const r = results[i];
             const cls = r ? (r.outcome === 'correct' ? 'dot-correct' : 'dot-missed') : i === idx ? 'dot-current' : 'dot-pending';
@@ -209,18 +214,18 @@ export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
         {attempt.status === 'revealed' ? (
           <div className="reveal-box" key="reveal">
             {lastAttempt(attempt) && (
-              <div className="reveal-try" aria-label="Your try">
+              <div className="reveal-try" aria-label={t.yourTry}>
                 <span>{lastAttempt(attempt)}</span>
               </div>
             )}
-            <div className="reveal-word" aria-label="Correct spelling">
+            <div className="reveal-word" aria-label={t.correctSpelling}>
               {word.word}
             </div>
           </div>
         ) : (
           <AnswerField
             value={attempt.status === 'correct' ? attempt.word : entry.value}
-            label="Your spelling"
+            label={t.yourSpelling}
             wobbleKey={wobble}
             previous={prev}
             state={attempt.status === 'correct' ? 'correct' : 'idle'}
@@ -228,7 +233,7 @@ export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
               <button
                 type="button"
                 className="btn btn-primary answer-submit"
-                aria-label="Check my spelling"
+                aria-label={t.check}
                 disabled={!typing || confirming || entry.value.length === 0}
                 onClick={() => {
                   sfx.play('tap');
@@ -242,19 +247,30 @@ export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
         )}
 
         <div className="lesson-controls">
-          <button type="button" className="icon-btn icon-btn-lg" aria-label="Hear the word again" onClick={speakWord}>
+          <button type="button" className="icon-btn icon-btn-lg" aria-label={t.hearWord} onClick={speakWord}>
             <SpeakerIcon size={34} />
           </button>
           <button
             type="button"
             className="icon-btn icon-btn-lg"
-            aria-label="Hear the sentence"
+            aria-label={t.hearSentence}
             onClick={() => speech.speakSentence(word).catch(() => {})}
           >
             <BubbleIcon size={34} />
           </button>
+          {word.meaning && (
+            <button
+              type="button"
+              className="icon-btn icon-btn-lg meaning-btn"
+              aria-label={t.hearMeaning}
+              lang="en"
+              onClick={() => speech.speakMeaning(word).catch(() => {})}
+            >
+              <FlagIcon lang="en" width={38} />
+            </button>
+          )}
           {attempt.revealAvailable && typing && (
-            <button type="button" className="icon-btn icon-btn-lg reveal-btn" aria-label="Show the answer" onClick={doReveal}>
+            <button type="button" className="icon-btn icon-btn-lg reveal-btn" aria-label={t.showAnswer} onClick={doReveal}>
               <EyeIcon size={34} />
             </button>
           )}
@@ -266,10 +282,12 @@ export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
           onLetter={entry.letter}
           onBackspace={entry.backspace}
           disabled={!typing || confirming}
+          accents={ACCENTS[lang]}
+          labels={t}
         />
         {attempt.status === 'revealed' && !confirming && (
           <div className="next-wrap">
-            <button type="button" className="btn btn-primary btn-lg" aria-label="Next word" onClick={onEnter}>
+            <button type="button" className="btn btn-primary btn-lg" aria-label={t.nextWord} onClick={onEnter}>
               <ArrowRightIcon size={40} />
             </button>
           </div>
@@ -277,15 +295,15 @@ export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
       </div>
 
       {confirming && (
-        <div className="modal" role="dialog" aria-modal="true" aria-label="Leave lesson?">
+        <div className="modal" role="dialog" aria-modal="true" aria-label={t.leaveLesson}>
           <div className="card confirm-card">
             <LeaveIcon size={56} />
-            <h2>Leave lesson?</h2>
+            <h2>{t.leaveLesson}</h2>
             <div className="confirm-row">
-              <button type="button" className="btn btn-primary btn-lg" aria-label="Keep playing" onClick={closeConfirm}>
+              <button type="button" className="btn btn-primary btn-lg" aria-label={t.keepPlaying} onClick={closeConfirm}>
                 <PlayIcon size={36} />
               </button>
-              <button type="button" className="btn btn-soft btn-lg" aria-label="Leave" onClick={() => onLeave(resultsRef.current)}>
+              <button type="button" className="btn btn-soft btn-lg" aria-label={t.leave} onClick={() => onLeave(resultsRef.current)}>
                 <LeaveIcon size={36} />
               </button>
             </div>

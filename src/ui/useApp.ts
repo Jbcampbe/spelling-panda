@@ -12,6 +12,7 @@ import type { Repository } from '../storage/Repository';
 import {
   DEFAULT_SETTINGS,
   type DeviceSettings,
+  type Language,
   type Level,
   type Panda,
   type PandaColor,
@@ -23,6 +24,7 @@ import {
 import { newId } from './util';
 
 export interface LessonSetup {
+  lang: Language;
   level: Level;
   words: WordEntry[];
   /** Cycle the lesson was built in (may be greater than prevCycle, R-SEL-6). */
@@ -35,9 +37,10 @@ export type Screen =
   | { name: 'profilePicker' }
   | { name: 'createProfile' }
   | { name: 'home' }
-  | { name: 'levelPicker' }
+  | { name: 'languagePicker' }
+  | { name: 'levelPicker'; lang: Language }
   | { name: 'lesson'; setup: LessonSetup }
-  | { name: 'results'; level: Level; score: LessonScore; reward: Reward }
+  | { name: 'results'; lang: Language; level: Level; score: LessonScore; reward: Reward }
   | { name: 'newPandaColor' }
   | { name: 'newPandaName'; color: PandaColor }
   | { name: 'pandaBook' }
@@ -178,7 +181,7 @@ export function useApp() {
         progress,
         cycle:
           setup.cycle !== setup.prevCycle
-            ? { profileId: profile.id, level: setup.level, cycle: setup.cycle }
+            ? { profileId: profile.id, lang: setup.lang, level: setup.level, cycle: setup.cycle }
             : undefined,
       });
     } catch (err) {
@@ -189,7 +192,13 @@ export function useApp() {
   const finishLesson = async (setup: LessonSetup, results: WordResult[]) => {
     const score = scoreLesson(results);
     await commitResults(setup, results);
-    setScreen({ name: 'results', level: setup.level, score, reward: rewardFor(score.correct, score.total) });
+    setScreen({
+      name: 'results',
+      lang: setup.lang,
+      level: setup.level,
+      score,
+      reward: rewardFor(score.correct, score.total),
+    });
   };
 
   /** R-LSN-13: leave early — answered words are recorded, no reward. */

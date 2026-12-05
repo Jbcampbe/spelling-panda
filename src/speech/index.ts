@@ -2,12 +2,13 @@ import { MockSpeechProvider } from './mockSpeechProvider';
 import type { SpeakingListener, SpeechProvider } from './SpeechProvider';
 import { ElevenLabsSpeechProvider } from './elevenLabsProvider';
 import type { VoiceLike } from './voiceSelect';
+import type { Language } from '../types';
 
 export type { SpeechProvider, SpeakingListener } from './SpeechProvider';
 export { MockSpeechProvider } from './mockSpeechProvider';
 export { WebSpeechProvider } from './webSpeechProvider';
 export { ElevenLabsSpeechProvider } from './elevenLabsProvider';
-export { pickVoice, listUsVoices } from './voiceSelect';
+export { pickVoice, listUsVoices, listVoicesFor } from './voiceSelect';
 export type { VoiceLike } from './voiceSelect';
 export { startEasyFlash } from './easyFlash';
 
@@ -15,7 +16,7 @@ export { startEasyFlash } from './easyFlash';
 export interface AppSpeechProvider extends SpeechProvider {
   setVoiceURI(uri?: string): void;
   getUsVoices(): VoiceLike[];
-  speakTest(text: string, voiceURI?: string): Promise<void>;
+  speakTest(text: string, voiceURI?: string, lang?: Language): Promise<void>;
   onSpeakingChange(listener: SpeakingListener): () => void;
   onVoicesChanged(listener: () => void): () => void;
 }

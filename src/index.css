@@ -492,6 +492,74 @@ ol {
 .key:disabled {
   opacity: 0.5;
 }
+/* Keys with accented forms (R-KEY-7): a small dot hints at long-press. */
+.key-has-accents {
+  position: relative;
+}
+.key-dot {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--leaf);
+  opacity: 0.7;
+}
+.accent-pop {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  max-width: calc(100vw - 16px);
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: var(--shadow-m), 0 0 0 1px var(--line);
+  touch-action: none;
+  animation: accent-pop-in 0.14s var(--ease);
+}
+.accent-key {
+  min-width: max(48px, calc(var(--key-h) * 0.9));
+  height: var(--key-h);
+  border-radius: 12px;
+  background: var(--leaf-soft);
+  color: var(--ink);
+  font-family: var(--font-word);
+  font-weight: 700;
+  font-size: clamp(24px, 6.6vw, 34px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.1s ease-out, transform 0.1s ease-out;
+}
+.accent-key.is-hover,
+.accent-key:active {
+  background: var(--leaf);
+  color: #fff;
+  transform: translateY(-2px);
+}
+@keyframes accent-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+
+/* ---------- language picker ---------- */
+.lang-btn {
+  background: #fff5e1;
+}
+.lang-btn .flag {
+  width: min(96px, 78%);
+  height: auto;
+  filter: drop-shadow(0 2px 3px rgba(44, 58, 63, 0.18));
+}
+.card-flag {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
 
 .answer-wrap {
   width: min(100%, 620px);
