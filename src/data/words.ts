@@ -8,6 +8,9 @@ import ptHard from './words/pt/hard.json';
 import frEasy from './words/fr/easy.json';
 import frMedium from './words/fr/medium.json';
 import frHard from './words/fr/hard.json';
+import esEasy from './words/es/easy.json';
+import esMedium from './words/es/medium.json';
+import esHard from './words/es/hard.json';
 
 type RawEntry = Omit<WordEntry, 'lang'>;
 
@@ -19,6 +22,7 @@ export const WORDS: Record<Language, Record<Level, WordEntry[]>> = {
   en: { easy: withLang('en', enEasy), medium: withLang('en', enMedium), hard: withLang('en', enHard) },
   pt: { easy: withLang('pt', ptEasy), medium: withLang('pt', ptMedium), hard: withLang('pt', ptHard) },
   fr: { easy: withLang('fr', frEasy), medium: withLang('fr', frMedium), hard: withLang('fr', frHard) },
+  es: { easy: withLang('es', esEasy), medium: withLang('es', esMedium), hard: withLang('es', esHard) },
 };
 
 /** Languages that have words in every level (a language is offered only once its library exists). */

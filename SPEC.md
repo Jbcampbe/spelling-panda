@@ -8,8 +8,8 @@ This document is the source of truth for building v1. Requirements are numbered 
 
 A free, web-based spelling game for children aged 6–10, used at home. The child hears a word (and on Easy, briefly sees it), types it on an in-app keyboard, and gets feedback. Good lessons earn pandas that live in a polished, softly animated 3D island the child can watch and interact with. The visuals and calm, refined animation are the product's main differentiator; the large word library is the second.
 
-- Languages: **US English**, **Brazilian Portuguese** (pt-BR) and **French** (fr-FR), chosen per lesson (§4.0). Every lesson is entirely in its language, apart from one optional button that says what the word means in English (R-LSN-4).
-- Audience for Portuguese and French: native-speaking children and young second-language learners.
+- Languages: **US English**, **Brazilian Portuguese** (pt-BR), **French** (fr-FR) and **Spanish from Spain** (es-ES), chosen per lesson (§4.0). Every lesson is entirely in its language, apart from one optional button that says what the word means in English (R-LSN-4).
+- Audience for Portuguese, French and Spanish: native-speaking children and young second-language learners.
 - Audience: children 6–10, at home, typically on a parent's phone or tablet.
 - No monetisation, no accounts, no backend, no analytics.
 
@@ -20,7 +20,7 @@ A free, web-based spelling game for children aged 6–10, used at home. The chil
 - Unlockable world items, free-form building or decorating.
 - Day/night cycle (v1 is bright daytime only).
 - Renaming, recolouring or deleting pandas.
-- Languages beyond English, Portuguese and French. Profile and panda names stay English letters a–z.
+- Languages beyond English, Portuguese, French and Spanish. Profile and panda names stay English letters a–z.
 
 ---
 
@@ -90,20 +90,20 @@ interface WordProgress {      // one row per (profile, word) the child has encou
 
 interface LevelCycle {        // per (profile, language, level)
   profileId: string;
-  lang: 'en' | 'pt' | 'fr';
+  lang: 'en' | 'pt' | 'fr' | 'es';
   level: Level;
   cycle: number;              // starts at 1
 }
 
 interface DeviceSettings {    // device-wide, not per profile
   voiceURI?: string;          // chosen speech voice for English lessons; undefined = auto
-  uiLang?: 'en' | 'pt' | 'fr'; // parent area language; undefined = browser language
+  uiLang?: 'en' | 'pt' | 'fr' | 'es'; // parent area language; undefined = browser language
   sfxEnabled: boolean;        // default true
   ambientEnabled: boolean;    // default false
 }
 ```
 
-Word ids are unique across languages (Portuguese and French ids start with `pt-` / `fr-`), so `WordProgress` needs no language field: a word's language comes from the library. The IndexedDB schema is v2: the `cycles` store is keyed by `[profileId, lang, level]`, and v1 cycles migrate as `lang: 'en'`.
+Word ids are unique across languages (Portuguese, French and Spanish ids start with `pt-` / `fr-` / `es-`), so `WordProgress` needs no language field: a word's language comes from the library. The IndexedDB schema is v2: the `cycles` store is keyed by `[profileId, lang, level]`, and v1 cycles migrate as `lang: 'en'`.
 
 ---
 
@@ -113,7 +113,7 @@ Word ids are unique across languages (Portuguese and French ids start with `pt-`
 
 | ID | Requirement |
 |---|---|
-| R-LNG-1 | **Play** first shows one large flag per language (US, Brazil, France), every time, before the level picker. A language is offered only when all three of its levels have words. The level picker shows the chosen flag; its back button returns to the flags. |
+| R-LNG-1 | **Play** first shows one large flag per language (US, Brazil, France, Spain; a 2×2 grid on phones, one row on wide screens), every time, before the level picker. A language is offered only when all three of its levels have words. The level picker shows the chosen flag; its back button returns to the flags. |
 | R-LNG-2 | Everything in the lesson and results screens (labels, aria-labels, the word, the sentence, the voice) is in the lesson language. The only English is the meaning button (R-LSN-4). |
 | R-LNG-3 | Progress is kept per language: missed-word queue and cycles are per (profile, language, level). The island and panda collection are shared across languages. |
 
@@ -121,7 +121,7 @@ Word ids are unique across languages (Portuguese and French ids start with `pt-`
 
 | ID | Requirement |
 |---|---|
-| R-LVL-0 | Levels map to school years per language. English: K–1 / 2–3 / 4–5. Portuguese (Brazil): 1º–2º ano / 3º–4º ano / 5º ano. French: CP–CE1 / CE2–CM1 / CM2. |
+| R-LVL-0 | Levels map to school years per language. English: K–1 / 2–3 / 4–5. Portuguese (Brazil): 1º–2º ano / 3º–4º ano / 5º ano. French: CP–CE1 / CE2–CM1 / CM2. Spanish (Spain): 1º–2º / 3º–4º / 5º de primaria. |
 | R-LVL-1 | **Easy**: grade K–1 words. The word is displayed for **3 seconds**, starting when the speech of the word begins, then hidden. It is shown once only per word; it is never re-shown on replay or after a wrong try. |
 | R-LVL-2 | **Medium**: grades 2–3 words. Audio only. |
 | R-LVL-3 | **Hard**: grades 4–5 words. Audio only. |
@@ -134,9 +134,9 @@ Word ids are unique across languages (Portuguese and French ids start with `pt-`
 | R-LSN-1 | A lesson is **10 words** from a single level, chosen per §5. |
 | R-LSN-2 | The lesson is shown as an overlay above the (dimmed, paused) island. A progress indicator shows 10 dots (pending / correct / missed). |
 | R-LSN-3 | For each word: the word is spoken automatically when it appears (Easy also flashes it per R-LVL-1). |
-| R-LSN-4 | Always-available controls during a word: **Hear it again** (replays the word, unlimited) and **Sentence** (speaks the example sentence, unlimited). In Portuguese and French lessons a third button (US flag) speaks a short English **meaning** of the word in the English voice. None of them affects scoring. The sentence is never auto-played. |
+| R-LSN-4 | Always-available controls during a word: **Hear it again** (replays the word, unlimited) and **Sentence** (speaks the example sentence, unlimited). In Portuguese, French and Spanish lessons a third button (US flag) speaks a short English **meaning** of the word in the English voice. None of them affects scoring. The sentence is never auto-played. |
 | R-LSN-5 | The child types on the in-app keyboard (§7) and presses Enter to submit. Enter with an empty input does nothing. |
-| R-LSN-6 | Answer check: case-insensitive, whitespace trimmed, Unicode NFC, exact match against the word. *oe* is accepted for *œ* at every level. French: a missing circumflex on *i* or *u* is accepted at every level (1990 spelling reform: *boite*, *connaitre*). **Easy** ignores accents entirely (*cancao* counts as a normal correct answer, star included); **Medium and Hard** require them. |
+| R-LSN-6 | Answer check: case-insensitive, whitespace trimmed, Unicode NFC, exact match against the word. *oe* is accepted for *œ* at every level. French: a missing circumflex on *i* or *u* is accepted at every level (1990 spelling reform: *boite*, *connaitre*). **Easy** ignores accents, ü and ñ entirely (*cancao* and *nino* count as a normal correct answer, star included); **Medium and Hard** require them. |
 | R-LSN-7 | Up to **3 tries** per word. |
 | R-LSN-8 | **Wrong try (tries 1–2)**: the input does a gentle wobble animation and soft "try again" sound; the word is spoken again; the wrong attempt remains visible, faded, above a cleared input. No letter-level hints (no indication of which letters were wrong). |
 | R-LSN-9 | After the **first** wrong try, a **Reveal answer** button appears and stays available for the rest of that word. |
@@ -175,7 +175,7 @@ Word ids are unique across languages (Portuguese and French ids start with `pt-`
 
 | ID | Requirement |
 |---|---|
-| R-SPK-1 | Speech uses ElevenLabs voices through the app's `/api/tts` function when online, falling back to the browser **Web Speech API** (`speechSynthesis`). Each language has its own voice (English George, Portuguese Brian, French Matilda by default; overridable with `ELEVENLABS_VOICE_ID`, `ELEVENLABS_VOICE_ID_PT`, `ELEVENLABS_VOICE_ID_FR`) and `languageCode`. Web Speech uses the lesson's language tag (en-US / pt-BR / fr-FR). |
+| R-SPK-1 | Speech uses ElevenLabs voices through the app's `/api/tts` function when online, falling back to the browser **Web Speech API** (`speechSynthesis`). Each language has its own voice (English George, Portuguese Brian, French Matilda, Spanish Sarah by default; overridable with `ELEVENLABS_VOICE_ID`, `ELEVENLABS_VOICE_ID_PT`, `ELEVENLABS_VOICE_ID_FR`, `ELEVENLABS_VOICE_ID_ES`) and `languageCode`. Web Speech uses the lesson's language tag (en-US / pt-BR / fr-FR / es-ES). |
 | R-SPK-2 | All speech goes through a provider interface so a pre-generated-audio provider (e.g. ElevenLabs files keyed by word id) can replace it without touching game code: |
 
 ```ts
@@ -191,12 +191,12 @@ interface SpeechProvider {
 | ID | Requirement |
 |---|---|
 | R-SPK-3 | **Voice auto-selection**: choose an `en-US` voice, preferring names containing "Enhanced", "Premium", "Natural" or "Neural", then local over remote voices, then the platform default. Handle voices loading asynchronously (`voiceschanged`). |
-| R-SPK-3a | A word is spoken as its `spoken` text when set (Portuguese and French nouns with their article, e.g. *le chœur*, so sound-alike words are distinguishable), otherwise as the word itself. |
+| R-SPK-3a | A word is spoken as its `spoken` text when set (Portuguese, French and Spanish nouns with their article, e.g. *le chœur*, *la ola*, so sound-alike words are distinguishable), otherwise as the word itself. |
 | R-SPK-4 | Rate: ~0.85 for single words, ~0.9 for sentences (tunable constants). Pitch 1.0. |
 | R-SPK-5 | Starting a new utterance cancels any in-progress one. |
 | R-SPK-6 | iOS requires speech to begin from a user gesture: the first utterance of a session must be triggered by a tap (e.g. the difficulty selection tap). |
 | R-SPK-7 | Easy-level flash timing starts on the utterance `onstart` event; if `onstart` hasn't fired within 1 s, start the 3-second timer anyway. |
-| R-SPK-8 | The parent area offers a voice picker listing available `en-US` voices, used for English lessons, and a "test" button per language; the choice is saved in `DeviceSettings`. Portuguese and French lessons always use the best available voice for their language. |
+| R-SPK-8 | The parent area offers a voice picker listing available `en-US` voices, used for English lessons, and a "test" button per language; the choice is saved in `DeviceSettings`. Lessons in the other languages always use the best available voice for their language. |
 | R-SPK-9 | If speech synthesis is unavailable, show a clear parent-facing message (lessons can't run without audio on Medium/Hard). |
 
 ---
@@ -211,7 +211,7 @@ interface SpeechProvider {
 | R-KEY-4 | Keys fill the available width; minimum key height 52 px on phones; visible press state; optional subtle key-click sound (respects sfx setting). |
 | R-KEY-5 | Input length capped at 20 characters. |
 | R-KEY-6 | The same keyboard is used for profile names and panda names (names accept English letters a–z only, 1–12, with no accents). |
-| R-KEY-7 | In Portuguese and French lessons, keys with accented forms show a small dot. Long-pressing one (~380 ms) opens a pop-up of its accented letters, opening towards the centre of the screen. Sliding onto a letter and releasing types it; releasing on the key leaves the pop-up open until a letter or anything outside is tapped. A quick tap types the plain letter. Portuguese: á â ã, é ê, í, ó ô õ, ú, ç. French: à â, é è ê ë, î ï, ô œ, ù û, ç. |
+| R-KEY-7 | In Portuguese, French and Spanish lessons, keys with accented forms show a small dot. Long-pressing one (~380 ms) opens a pop-up of its accented letters, opening towards the centre of the screen. Sliding onto a letter and releasing types it; releasing on the key leaves the pop-up open until a letter or anything outside is tapped. A quick tap types the plain letter. Portuguese: á â ã, é ê, í, ó ô õ, ú, ç. French: à â, é è ê ë, î ï, ô œ, ù û, ç. Spanish: á, é, í, ó, ú ü, ñ (on the n key). |
 | R-TYP-1 | Spelling words, the answer field and keyboard keys use **Andika** (self-hosted, SIL OFL), lowercase — chosen for single-storey "a" and "g" as children learn them. |
 | R-TYP-2 | UI labels use a rounded, friendly self-hosted open-licence font (e.g. Nunito). |
 
@@ -289,7 +289,7 @@ interface SpeechProvider {
 | R-PAR-1 | Reached via a small **gear** icon that must be **pressed and held for 3 seconds** (with a visible progress ring). A short tap does nothing. |
 | R-PAR-2 | Contents: voice picker + test (R-SPK-8); sound effects on/off; ambient audio on/off; "Install this app" instructions (iOS: Share → Add to Home Screen; Android/desktop: native install prompt via `beforeinstallprompt` where available), including a note that installing helps protect progress; delete profile (with confirm). |
 | R-PAR-3 | The parent area is the only place with explanatory text; it may use normal reading-level copy. |
-| R-PAR-4 | The parent area is translated (English, Portuguese, French) with its own **Language** setting saved in `DeviceSettings.uiLang`, defaulting to the browser language. It does not change lesson languages. |
+| R-PAR-4 | The parent area is translated (English, Portuguese, French, Spanish) with its own **Language** setting saved in `DeviceSettings.uiLang`, defaulting to the browser language. It does not change lesson languages. |
 
 ---
 
@@ -325,7 +325,7 @@ interface SpeechProvider {
 
 | ID | Requirement |
 |---|---|
-| R-WRD-0 | One library per language, each ~500 words per level (±15%). Portuguese and French follow the same rules as English (R-WRD-2–8) adapted to the language: their letters include the accented forms of R-KEY-7; nouns carry a `spoken` form with the article; inflected forms (plurals, conjugated verbs) are allowed; and each entry has a short English `meaning`. French words whose spelling varies (*clé/clef*, *oignon/ognon*) are excluded; words where the 1990 reform only drops a circumflex on i/u are kept (see R-LSN-6), except *mûr*, *sûr* and *dû*, where the circumflex separates two words. The Portuguese and French lists were drafted by Claude and are awaiting native-speaker review. |
+| R-WRD-0 | One library per language, each ~500 words per level (±15%). Portuguese, French and Spanish follow the same rules as English (R-WRD-2–8) adapted to the language: their letters include the accented forms of R-KEY-7; nouns carry a `spoken` form with the article; inflected forms (plurals, conjugated verbs) are allowed; and each entry has a short English `meaning`. French words whose spelling varies (*clé/clef*, *oignon/ognon*) are excluded; words where the 1990 reform only drops a circumflex on i/u are kept (see R-LSN-6), except *mûr*, *sûr* and *dû*, where the circumflex separates two words. Spanish uses the vocabulary of Spain (*coche*, *zumo*, *patata*, *deberes*, *vosotros* forms) and avoids words that are vulgar elsewhere. Homophone groups follow Spain's pronunciation: *b/v*, silent *h* and *ll/y* pairs are grouped; *s/z/c* pairs (*casa/caza*) are not, because Spain pronounces them differently. The Portuguese, French and Spanish lists were drafted by Claude and are awaiting native-speaker review. |
 | R-WRD-1 | English: approximately **1,500 words**, ~500 per level: Easy = grades K–1 (CVC words, common sight words, simple blends), Medium = grades 2–3 (digraphs, vowel teams, common suffixes, two-syllable words), Hard = grades 4–5 (multi-syllable, silent letters, tricky patterns, common prefixes/suffixes). Draw on established US grade-level frequency lists (e.g. Dolch, Fry) for the lower levels. |
 | R-WRD-2 | Lowercase **a–z only**: no proper nouns, contractions, hyphenated words or capitals. |
 | R-WRD-3 | **Family-friendly**: no violence, weapons, scary or upsetting themes, bodily/toilet humour, romance, religion, politics, alcohol/drugs, brand names, or words with a common crude secondary meaning. |
@@ -340,22 +340,22 @@ interface SpeechProvider {
 ```ts
 interface WordEntry {
   id: string;                 // stable, e.g. "easy-cat", "pt-easy-pão"; never reused for a different word
-  word: string;               // English /^[a-z]+$/; pt/fr: a–z plus that language's accents
+  word: string;               // English /^[a-z]+$/; pt/fr/es: a–z plus that language's accents
   level: 'easy' | 'medium' | 'hard';
   grade: 'K' | '1' | '2' | '3' | '4' | '5' | 'CP' | 'CE1' | 'CE2' | 'CM1' | 'CM2';
-                              // Portuguese uses '1'–'5' for 1º–5º ano
+                              // Portuguese uses '1'–'5' for 1º–5º ano; Spanish '1'–'5' for 1º–5º de primaria
   sentence: string;           // contains `word` exactly once (case-insensitive, whole word)
   spoken?: string;            // what the voice says instead of `word`, e.g. "o pão", "l'arbre"
-  meaning?: string;           // required for pt/fr: short English meaning, ≤16 words
+  meaning?: string;           // required for pt/fr/es: short English meaning, ≤16 words
   homophoneGroup?: string;    // e.g. "bear-bare", "chœur-cœur"
 }
 ```
 
-Stored as `src/data/words/{en,pt,fr}/{easy,medium,hard}.json`, validated at build time. The language is taken from the folder.
+Stored as `src/data/words/{en,pt,fr,es}/{easy,medium,hard}.json`, validated at build time. The language is taken from the folder.
 
 ### 14.3 Validation script (must)
 
-A script (`npm run validate:words`, also run in CI/build; `--lang` and `--level` narrow it) fails the build if any of these are violated, per language: schema; unique `id` (pt/fr ids start with `<lang>-<level>-`); unique `word` per level; `word` uses only the language's letters; `spoken` contains the word once and is at most 3 words; pt/fr entries have a `meaning`; `level` consistent with `grade`; sentence length 5–14 words; sentence contains the word exactly once as a whole word; homophone groups have ≥2 members; per-level counts within ±15% of 500. It should also print a blocklist report of any word/sentence containing terms from a maintained denylist, for human review.
+A script (`npm run validate:words`, also run in CI/build; `--lang` and `--level` narrow it) fails the build if any of these are violated, per language: schema; unique `id` (pt/fr/es ids start with `<lang>-<level>-`); unique `word` per level; `word` uses only the language's letters; `spoken` contains the word once and is at most 3 words; pt/fr/es entries have a `meaning`; `level` consistent with `grade`; sentence length 5–14 words; sentence contains the word exactly once as a whole word; homophone groups have ≥2 members; per-level counts within ±15% of 500. It should also print a blocklist report of any word/sentence containing terms from a maintained denylist, for human review.
 
 ---
 

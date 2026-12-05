@@ -284,6 +284,15 @@ export function FlagIcon({ lang, width = 72 }: { lang: Language; width?: number 
             <rect x="40" width="20" height="40" fill="#e1404a" />
           </>
         )}
+        {lang === 'es' && (
+          // Spain: red, yellow (twice as tall), red, with the coat of arms simplified to a small shield.
+          <>
+            <rect width="60" height="40" fill="#c8323c" />
+            <rect y="10" width="60" height="20" fill="#f6c431" />
+            <path d="M14 14.5h7v6.2a3.5 3.5 0 0 1-7 0z" fill="#c8323c" stroke="#a8742b" strokeWidth="0.8" />
+            <rect x="15.6" y="12.6" width="3.8" height="1.6" rx="0.5" fill="#a8742b" />
+          </>
+        )}
       </g>
       <rect width="60" height="40" rx="6" fill="none" stroke="rgba(0,0,0,0.12)" strokeWidth="1" />
     </svg>

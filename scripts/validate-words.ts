@@ -13,14 +13,15 @@ import { fileURLToPath } from 'node:url';
 import { alphabet } from '../src/game/language.ts';
 
 type Level = 'easy' | 'medium' | 'hard';
-type Lang = 'en' | 'pt' | 'fr';
+type Lang = 'en' | 'pt' | 'fr' | 'es';
 const LEVELS: Level[] = ['easy', 'medium', 'hard'];
-const LANGS: Lang[] = ['en', 'pt', 'fr'];
+const LANGS: Lang[] = ['en', 'pt', 'fr', 'es'];
 
 const GRADES: Record<Lang, Record<Level, string[]>> = {
   en: { easy: ['K', '1'], medium: ['2', '3'], hard: ['4', '5'] },
   pt: { easy: ['1', '2'], medium: ['3', '4'], hard: ['5'] },
   fr: { easy: ['CP', 'CE1'], medium: ['CE2', 'CM1'], hard: ['CM2'] },
+  es: { easy: ['1', '2'], medium: ['3', '4'], hard: ['5'] },
 };
 const TARGET = 500;
 const TOLERANCE = 0.15;
@@ -48,6 +49,13 @@ const DENYLIST: Record<Lang, string[]> = {
     'bière', 'vin', 'ivre', 'drogue', 'fumer', 'cigarette', 'bisou', 'baiser', 'amoureux', 'caca',
     'pipi', 'prout', 'fesses', 'voter', 'président', 'détester', 'bête', 'moche', 'gros',
     'sorcière', 'démon', 'ange', 'paradis', 'cercueil', 'pistolet',
+  ],
+  es: [
+    'matar', 'muerto', 'muerte', 'morir', 'sangre', 'arma', 'cuchillo', 'espada', 'guerra',
+    'pelea', 'pegar', 'golpe', 'bomba', 'disparar', 'fantasma', 'monstruo', 'diablo', 'infierno',
+    'dios', 'iglesia', 'rezar', 'cerveza', 'vino', 'borracho', 'droga', 'fumar', 'cigarro', 'beso',
+    'novio', 'novia', 'caca', 'pipí', 'pedo', 'trasero', 'votar', 'presidente', 'odiar', 'tonto',
+    'feo', 'gordo', 'bruja', 'demonio', 'ángel', 'tumba', 'ataúd', 'pistola', 'coger', 'concha',
   ],
 };
 

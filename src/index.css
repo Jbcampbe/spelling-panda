@@ -547,8 +547,20 @@ ol {
 }
 
 /* ---------- language picker ---------- */
+/* Four languages: a 2×2 grid on phones, one row on wide screens. */
+.level-row.lang-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 720px) {
+  .level-row.lang-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .lang-btn {
   background: #fff5e1;
+}
+.level-btn.lang-btn {
+  min-height: clamp(120px, 20dvh, 200px);
 }
 .lang-btn .flag {
   width: min(96px, 78%);

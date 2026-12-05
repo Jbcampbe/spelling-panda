@@ -22,6 +22,14 @@ export const ACCENTS: Record<Language, Readonly<Record<string, readonly string[]
     u: ['ù', 'û'],
     c: ['ç'],
   },
+  es: {
+    a: ['á'],
+    e: ['é'],
+    i: ['í'],
+    o: ['ó'],
+    u: ['ú', 'ü'],
+    n: ['ñ'],
+  },
 };
 
 const BASE = 'abcdefghijklmnopqrstuvwxyz';
