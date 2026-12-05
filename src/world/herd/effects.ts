@@ -123,7 +123,7 @@ export const SPARKS_PER_PANDA = 12;
 
 export interface Sparkles {
   points: THREE.Points;
-  /** Write sparkles for the golden pandas; `centres` are island-space feet positions. */
+  /** Write sparkles for the sparkly (and legacy golden) pandas; `centres` are island-space feet positions. */
   update(centres: readonly { x: number; y: number; z: number; k: number }[], t: number, pxScale: number): void;
 }
 

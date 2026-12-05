@@ -44,9 +44,19 @@ export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
   const { words, level, lang } = setup;
   const t = LESSON_TEXT[lang];
   const [idx, setIdx] = useState(0);
-  const [attempt, setAttempt] = useState<AttemptState>(() => newAttempt(words[0]));
+  const [attempt, setAttemptState] = useState<AttemptState>(() => newAttempt(words[0]));
+  const attemptRef = useRef(attempt);
+  const setAttempt = (a: AttemptState) => {
+    attemptRef.current = a;
+    setAttemptState(a);
+  };
+  // Indexed by word position, so each word records exactly one result.
   const [results, setResults] = useState<WordResult[]>([]);
   const resultsRef = useRef<WordResult[]>([]);
+  // Mirrors of `idx`/`attempt` that update synchronously. Enter is routed through a ref that only
+  // catches up after a render, so a fast double Enter (or a tap plus Enter) could otherwise submit
+  // the same word twice and record it twice (R-LSN-14: more than 10 stars).
+  const idxRef = useRef(0);
   const [flash, setFlash] = useState<'pending' | 'showing' | 'hidden'>(level === 'easy' ? 'pending' : 'hidden');
   const [wobble, setWobble] = useState(0);
   const [confirming, setConfirming] = useState(false);
@@ -95,19 +105,27 @@ export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
 
   const recordOutcome = (next: AttemptState) => {
     const r = outcomeOf(next);
-    if (!r) return;
-    resultsRef.current = [...resultsRef.current, r];
-    setResults(resultsRef.current);
+    const i = idxRef.current;
+    if (!r || resultsRef.current[i]) return;
+    const copy = [...resultsRef.current];
+    copy[i] = r;
+    resultsRef.current = copy;
+    setResults(copy);
   };
 
   const advance = () => {
     window.clearTimeout(advanceTimer.current);
-    if (idx + 1 >= words.length) {
-      onFinish(resultsRef.current);
+    const i = idxRef.current;
+    // Only move on from a finished word, and only once (guards stale timers and double taps).
+    if (!resultsRef.current[i]) return;
+    if (i + 1 >= words.length) {
+      idxRef.current = words.length;
+      onFinish(resultsRef.current.filter(Boolean));
       return;
     }
-    const next = words[idx + 1];
-    setIdx(idx + 1);
+    const next = words[i + 1];
+    idxRef.current = i + 1;
+    setIdx(i + 1);
     setAttempt(newAttempt(next));
     setFlash(level === 'easy' ? 'pending' : 'hidden');
     entry.clear();
@@ -115,18 +133,20 @@ export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
 
   function onEnter() {
     if (confirming) return;
-    if (attempt.status === 'revealed') {
+    const status = attemptRef.current.status;
+    if (status === 'revealed') {
       sfx.play('tap');
       advance();
-    } else if (attempt.status === 'typing') {
+    } else if (status === 'typing') {
       submit();
     }
   }
 
   function submit() {
-    if (attempt.status !== 'typing') return;
-    const next = submitTry(attempt, entry.getValue());
-    if (next === attempt) return; // empty input does nothing (R-LSN-5)
+    const cur = attemptRef.current;
+    if (cur.status !== 'typing') return;
+    const next = submitTry(cur, entry.getValue());
+    if (next === cur) return; // empty input does nothing (R-LSN-5)
     setAttempt(next);
     if (next.status === 'correct') {
       sfx.play('correct');
@@ -148,8 +168,9 @@ export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
   }
 
   const doReveal = () => {
-    const next = reveal(attempt);
-    if (next === attempt) return;
+    const cur = attemptRef.current;
+    const next = reveal(cur);
+    if (next === cur) return;
     setAttempt(next);
     entry.clear();
     sfx.play('reveal');
@@ -303,7 +324,7 @@ export default function Lesson({ setup, speech, onFinish, onLeave }: Props) {
               <button type="button" className="btn btn-primary btn-lg" aria-label={t.keepPlaying} onClick={closeConfirm}>
                 <PlayIcon size={36} />
               </button>
-              <button type="button" className="btn btn-soft btn-lg" aria-label={t.leave} onClick={() => onLeave(resultsRef.current)}>
+              <button type="button" className="btn btn-soft btn-lg" aria-label={t.leave} onClick={() => onLeave(resultsRef.current.filter(Boolean))}>
                 <LeaveIcon size={36} />
               </button>
             </div>

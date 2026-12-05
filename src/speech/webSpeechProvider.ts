@@ -35,8 +35,18 @@ export class WebSpeechProvider implements SpeechProvider {
       : undefined;
   }
 
+  /**
+   * getVoices() can throw: Brave's fingerprinting protection replaces it with a script that
+   * sometimes fails on iOS. This runs during the first render (constructor), so a throw here used
+   * to crash the whole app to a blank screen. Keep the last good list and retry on the next
+   * voiceschanged or speak.
+   */
   private refreshVoices(): void {
-    this.voices = this.synth()?.getVoices() ?? [];
+    try {
+      this.voices = this.synth()?.getVoices() ?? [];
+    } catch (err) {
+      console.warn('Could not read speech voices', err);
+    }
   }
 
   isAvailable(): boolean {

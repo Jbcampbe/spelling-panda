@@ -2,7 +2,7 @@ import { Suspense, useState, useSyncExternalStore } from 'react';
 import { sfx } from './audio/sfxEngine';
 import { islandPandas } from './game/island';
 import ErrorBoundary from './ui/ErrorBoundary';
-import { PandaFace } from './ui/icons';
+import { PandaFace, SparkleIcon } from './ui/icons';
 import { World } from './ui/lazy';
 import Portrait from './ui/Portrait';
 import ColorStep from './ui/screens/ColorStep';
@@ -32,17 +32,27 @@ function useReducedMotion(): boolean {
   );
 }
 
-function NewPandaName({ app, color }: { app: AppApi; color: PandaColor }) {
+function NewPandaName({ app, color, sparkly }: { app: AppApi; color: PandaColor; sparkly: boolean }) {
   const [busy, setBusy] = useState(false);
   return (
     <NameEntry
       label="Panda name"
       dice
       busy={busy}
-      hero={<Portrait color={color} size={140} />}
+      hero={
+        sparkly ? (
+          <span className="sparkly-hero">
+            <SparkleIcon size={30} />
+            <Portrait color={color} size={140} />
+            <SparkleIcon size={30} />
+          </span>
+        ) : (
+          <Portrait color={color} size={140} />
+        )
+      }
       onSubmit={(name) => {
         setBusy(true);
-        app.createEarnedPanda(color, name).catch(() => setBusy(false));
+        app.createEarnedPanda(color, name, sparkly).catch(() => setBusy(false));
       }}
     />
   );
@@ -136,10 +146,15 @@ export default function App() {
       );
       break;
     case 'newPandaColor':
-      content = <ColorStep onPick={(c) => app.go({ name: 'newPandaName', color: c })} />;
+      content = (
+        <ColorStep
+          sparkly={screen.sparkly}
+          onPick={(c) => app.go({ name: 'newPandaName', color: c, sparkly: screen.sparkly })}
+        />
+      );
       break;
     case 'newPandaName':
-      content = <NewPandaName app={app} color={screen.color} />;
+      content = <NewPandaName app={app} color={screen.color} sparkly={screen.sparkly} />;
       break;
     case 'pandaBook':
       content = (

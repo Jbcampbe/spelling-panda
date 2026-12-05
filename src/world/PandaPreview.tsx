@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { PandaColor } from '../types';
+import { createSparkles } from './herd/effects';
 import { getBlobMaterial, tickWorldTime } from './materials';
 import { animateRig, createPose } from './panda/animate';
 import { PREVIEW_BEHAVIOUR, createBrain, startReaction, stepBrain, type Environment } from './panda/behaviour';
@@ -11,6 +12,8 @@ import './world.css';
 export interface PandaPreviewProps {
   color: PandaColor;
   name?: string;
+  /** Show the perfect-score sparkles around the panda. */
+  sparkly?: boolean;
 }
 
 const OPEN_GROUND: Environment = {
@@ -61,6 +64,23 @@ function PreviewPanda({ color }: { color: PandaColor }) {
   );
 }
 
+function PreviewSparkles() {
+  const fx = useMemo(() => createSparkles(1), []);
+  const size = useThree((s) => s.size);
+  const gl = useThree((s) => s.gl);
+  const centre = useMemo(() => [{ x: 0, y: 0, z: 0, k: 1 }], []);
+  // The preview canvas is small and close up, so the island's sizing would make tiny sparkles.
+  useFrame((state) => fx.update(centre, state.clock.elapsedTime, size.height * gl.getPixelRatio() * 1.8));
+  useEffect(
+    () => () => {
+      fx.points.geometry.dispose();
+      (fx.points.material as { dispose(): void }).dispose();
+    },
+    [fx],
+  );
+  return <primitive object={fx.points} dispose={null} />;
+}
+
 function Pedestal() {
   const top = useMemo(() => new THREE.CylinderGeometry(0.82, 0.74, 0.16, 48), []);
   const blob = useMemo(() => {
@@ -84,7 +104,7 @@ function Time() {
 }
 
 /** A small self-contained 3D preview of one idling panda (lazy-loadable). */
-export default function PandaPreview({ color, name }: PandaPreviewProps) {
+export default function PandaPreview({ color, name, sparkly = false }: PandaPreviewProps) {
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
   useEffect(() => {
     const on = () => setVisible(!document.hidden);
@@ -108,6 +128,7 @@ export default function PandaPreview({ color, name }: PandaPreviewProps) {
         <directionalLight position={[-3, 2, -3]} intensity={0.6} color="#d8dcff" />
         <Pedestal />
         <PreviewPanda color={color} />
+        {sparkly && <PreviewSparkles />}
       </Canvas>
       {name && (
         <div style={{ position: 'absolute', left: 0, right: 0, bottom: 6, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>

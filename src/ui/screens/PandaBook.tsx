@@ -54,15 +54,15 @@ export default function PandaBook({ pandas, cap, onBack, onToggle }: Props) {
           <button
             key={p.id}
             type="button"
-            className={`panda-card${p.onIsland ? ' is-on' : ''}${p.color === 'golden' ? ' is-golden' : ''}${full > 0 && !p.onIsland ? ' is-blocked' : ''}`}
+            className={`panda-card${p.onIsland ? ' is-on' : ''}${p.sparkly || p.color === 'golden' ? ' is-sparkly' : ''}${full > 0 && !p.onIsland ? ' is-blocked' : ''}`}
             aria-pressed={p.onIsland}
             aria-label={`${p.name}${p.onIsland ? ', on the island' : ', in the book'}`}
             onClick={() => void tap(p)}
           >
             <span className="card-portrait">
               <Portrait color={p.color} size={96} />
-              {p.color === 'golden' && (
-                <span className="golden-badge">
+              {(p.sparkly || p.color === 'golden') && (
+                <span className="sparkle-badge">
                   <SparkleIcon size={20} />
                 </span>
               )}
