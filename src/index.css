@@ -1015,7 +1015,7 @@ ol {
   padding: 26px 22px;
   animation: bounce-in 0.5s var(--ease) both;
 }
-.is-golden .results-card {
+.is-perfect .results-card {
   background: linear-gradient(180deg, #fff8dc, #fffdf6);
   box-shadow:
     0 0 0 5px #f1cf6e,
@@ -1065,8 +1065,14 @@ ol {
   display: inline-flex;
   animation: bounce 1.2s var(--ease) 0.4s 2;
 }
-.reward-panda.golden {
+.reward-panda.sparkly {
   filter: drop-shadow(0 0 10px rgba(240, 190, 60, 0.9));
+}
+.sparkly-hero {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #c98a00;
 }
 .confetti {
   position: absolute;
@@ -1146,7 +1152,7 @@ ol {
     0 0 0 4px var(--leaf),
     var(--shadow-s);
 }
-.panda-card.is-golden.is-on {
+.panda-card.is-sparkly.is-on {
   box-shadow:
     0 0 0 4px #e8b930,
     var(--shadow-s);
@@ -1158,7 +1164,7 @@ ol {
   position: relative;
   display: inline-flex;
 }
-.golden-badge {
+.sparkle-badge {
   position: absolute;
   top: -4px;
   right: -8px;

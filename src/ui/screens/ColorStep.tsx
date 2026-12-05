@@ -20,12 +20,14 @@ const COLOR_NAMES: Record<string, string> = {
 };
 
 interface Props {
+  /** Perfect-score panda: the preview sparkles whatever colour is picked. */
+  sparkly?: boolean;
   onPick: (c: PandaColor) => void;
   onBack?: () => void;
 }
 
 /** R-NEW-1: large swatches plus a live 3D preview. */
-export default function ColorStep({ onPick, onBack }: Props) {
+export default function ColorStep({ sparkly = false, onPick, onBack }: Props) {
   const [color, setColor] = useState<PandaColor>('classic');
   return (
     <div className="screen screen-color">
@@ -41,7 +43,7 @@ export default function ColorStep({ onPick, onBack }: Props) {
       <div className="color-main">
         <div className="preview-card">
           <Suspense fallback={<Portrait color={color} size={180} />}>
-            <PandaPreview color={color} />
+            <PandaPreview color={color} sparkly={sparkly} />
           </Suspense>
         </div>
         <div className="swatches" role="radiogroup" aria-label="Fur colour">

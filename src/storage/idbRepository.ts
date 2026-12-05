@@ -51,6 +51,18 @@ export function createIdbRepository(dbName = 'panda-world'): Repository {
         const cycles = d.createObjectStore('cycles', { keyPath: ['profileId', 'lang', 'level'] });
         for (const c of old) await cycles.put({ ...c, lang: c.lang ?? 'en' });
       },
+      blocked() {
+        console.warn('Storage upgrade is waiting for another open tab of the app to close');
+      },
+      // Another tab (e.g. a newer version) needs to upgrade: let go so it isn't stuck waiting on us.
+      blocking() {
+        void dbPromise?.then((d) => d.close());
+        dbPromise = undefined;
+      },
+      // The browser closed the connection (e.g. storage cleared): reopen on next use.
+      terminated() {
+        dbPromise = undefined;
+      },
     }));
 
   return {

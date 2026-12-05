@@ -28,7 +28,7 @@ export type PandaColor =
   | 'slate'
   | 'forest'
   | 'plum'
-  | 'golden'; // golden is never user-selectable
+  | 'golden'; // legacy perfect-score reward: never user-selectable, no longer awarded
 
 /** The ten user-selectable colours, in display order. */
 export const SELECTABLE_COLORS: readonly Exclude<PandaColor, 'golden'>[] = [
@@ -59,6 +59,8 @@ export interface Panda {
   earnedAt: number;
   onIsland: boolean;
   isStarter: boolean;
+  /** Earned with a perfect score: sparkles around the panda (any colour). */
+  sparkly?: boolean;
   /** When the panda was last placed on the island (used for "longest on island" eviction, R-BOOK-3). */
   islandSince?: number;
 }
@@ -114,4 +116,4 @@ export interface WordResult {
   firstTry: boolean; // spelled right on try 1 (earns a star)
 }
 
-export type Reward = { kind: 'none' } | { kind: 'panda' } | { kind: 'golden' };
+export type Reward = { kind: 'none' } | { kind: 'panda' } | { kind: 'sparkly' };

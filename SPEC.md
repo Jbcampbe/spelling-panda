@@ -49,7 +49,7 @@ A free, web-based spelling game for children aged 6–10, used at home. The chil
 | R-PRF-2 | The app opens on a **profile picker**. Each profile shows its avatar (rendered starter panda) and name. An "add profile" tile appears while fewer than 4 profiles exist. |
 | R-PRF-3 | Creating a profile: the child enters a profile name (in-app keyboard, 1–12 letters), then creates a **free starter panda** (colour + name, same flow as an earned panda, §8.3). That panda is the profile's avatar and starts on the island. |
 | R-PRF-4 | Profiles can only be deleted from the parent area (§11), with a confirmation. Deleting removes all of that profile's data. |
-| R-PRF-5 | All progress (pandas, word progress, settings) is stored in IndexedDB and survives reloads and app restarts. There is no backup/restore; the product accepts the risk of browser data being cleared, mitigated by PWA install and `storage.persist()`. |
+| R-PRF-5 | All progress (pandas, word progress, settings) is stored in IndexedDB and survives reloads and app restarts. There is no backup/restore; the product accepts the risk of browser data being cleared, mitigated by PWA install and `storage.persist()`. At launch, if storage does not answer within 2.5 s (WebKit can leave the first IndexedDB open of a page load hanging) or fails, the app retries with a fresh connection (3 tries), then reloads the page once, and only then falls back to memory-only storage. |
 | R-PRF-6 | Storage writes for a lesson result must be atomic (single IndexedDB transaction) so a crash cannot leave partial results. |
 
 ### 3.1 Data model (TypeScript reference)
@@ -59,7 +59,7 @@ type Level = 'easy' | 'medium' | 'hard';
 type PandaColor =
   | 'classic' | 'chocolate' | 'rose' | 'sky' | 'mint'
   | 'lavender' | 'coral' | 'slate' | 'forest' | 'plum'
-  | 'golden'; // golden is never user-selectable
+  | 'golden'; // legacy 10/10 reward: never user-selectable, no longer awarded
 
 interface Profile {
   id: string;            // uuid
@@ -76,6 +76,7 @@ interface Panda {
   earnedAt: number;
   onIsland: boolean;
   isStarter: boolean;
+  sparkly?: boolean;          // earned with a 10/10 (R-RWD-2)
 }
 
 interface WordProgress {      // one row per (profile, word) the child has encountered
@@ -144,7 +145,7 @@ Word ids are unique across languages (Portuguese, French and Spanish ids start w
 | R-LSN-11 | **Reveal, or third wrong try**: the correct word is shown (large, literacy font) next to the child's last attempt; the word is spoken once; a **Next** button appears. Tone stays encouraging — no harsh buzzers or red error screens. |
 | R-LSN-12 | **Scoring**: a word is *correct* if spelled right within 3 tries. Reveal or three misses = *missed*. A word spelled right on the **first** try additionally earns a star. |
 | R-LSN-13 | **Leaving mid-lesson**: a back/close control asks "Leave lesson?" (icon-led confirm). Confirming discards the lesson (no score, no reward). Words already missed in that lesson **do** enter the missed queue; words already answered correctly in that lesson are recorded as mastered. |
-| R-LSN-14 | **Results screen**: shows X/10 and the first-try stars, with encouragement for any score. Then rewards per §8. |
+| R-LSN-14 | **Results screen**: shows X/10 and one star slot per word (filled for each first-try word), with encouragement for any score. Each word records exactly one result, however fast the child taps. Then rewards per §8. |
 
 ---
 
@@ -224,7 +225,7 @@ interface SpeechProvider {
 | ID | Requirement |
 |---|---|
 | R-RWD-1 | A lesson scoring **8/10 or 9/10** earns one panda. |
-| R-RWD-2 | A lesson scoring **10/10** earns one **golden panda** instead (with a bigger celebration). There is no limit on golden pandas. |
+| R-RWD-2 | A lesson scoring **10/10** earns one **sparkly panda** instead (with a bigger celebration): the child still picks its colour, and it is surrounded by gentle twinkling sparkles. There is no limit on sparkly pandas. |
 | R-RWD-3 | A lesson below 8/10 earns no panda but always gets an encouraging message. |
 
 ### 8.2 Colours
@@ -232,14 +233,14 @@ interface SpeechProvider {
 | ID | Requirement |
 |---|---|
 | R-CLR-1 | Ten preset colours replace the dark fur areas (ears, eye patches, limbs, shoulder band): classic black, chocolate brown, rose pink, sky blue, mint, lavender, coral, slate grey, forest green, plum. Exact hex values chosen to look harmonious with the island's palette. White fur stays white. |
-| R-CLR-2 | **Golden**: gold replaces the dark fur, with a subtle shimmer and occasional gentle sparkle. Not available in the normal palette. |
+| R-CLR-2 | **Golden** (legacy): gold replaces the dark fur, with a subtle shimmer and sparkles. It was the old 10/10 reward and is no longer awarded or selectable; golden pandas already earned keep their look. |
 
 ### 8.3 Creating a panda
 
 | ID | Requirement |
 |---|---|
-| R-NEW-1 | After earning a normal panda: a colour screen with large tappable swatches and a live 3D preview, then a name screen. |
-| R-NEW-2 | After earning a golden panda: skip colour selection; go straight to naming. |
+| R-NEW-1 | After earning a panda: a colour screen with large tappable swatches and a live 3D preview, then a name screen. |
+| R-NEW-2 | After earning a sparkly panda: the same colour and name screens, with sparkles shown around the panda in the 3D preview and beside its portrait on the name screen. |
 | R-NEW-3 | Name: 1–12 letters typed on the in-app keyboard; a **random name** button fills a kid-friendly name from a built-in list (≥100 names). Names never leave the device; no moderation. |
 | R-NEW-4 | After naming, return to the island: the camera smoothly zooms to the new panda's arrival (e.g. it bounces in), then eases back. |
 | R-NEW-5 | A panda's name and colour are permanent: no renaming, recolouring or deleting. |
@@ -249,7 +250,7 @@ interface SpeechProvider {
 | ID | Requirement |
 |---|---|
 | R-BOOK-1 | At most **12** pandas are on the island at once. The cap is lowered automatically on weaker devices (§10). |
-| R-BOOK-2 | The **Panda Book** screen shows every panda the profile owns (name, colour, golden badge, rendered portrait) and which are on the island. Tapping a panda toggles it on/off the island. If the island is full, the child must take one off first (clear icon cue). |
+| R-BOOK-2 | The **Panda Book** screen shows every panda the profile owns (name, colour, sparkle badge, rendered portrait) and which are on the island. Tapping a panda toggles it on/off the island. If the island is full, the child must take one off first (clear icon cue). |
 | R-BOOK-3 | A newly earned panda always arrives on the island. If the island is full, the panda that has been on the island longest returns to the Book (with a brief visual cue). |
 
 ---
@@ -266,7 +267,7 @@ interface SpeechProvider {
 | R-PND-1 | Pandas are modelled from smooth rounded primitives with a cohesive, cute, refined look. |
 | R-PND-2 | Procedural animations: breathing, blinking, idle look-around, waddle walk, sit, eat bamboo, short nap (daytime doze). Pandas wander within island bounds with simple separation so they don't overlap. Behaviour is varied and unhurried — subtle, never frantic. |
 | R-PND-3 | Tap reaction: a tapped panda does a random reaction (wave, roll, happy hop) with a small squeak sound and shows its name briefly above its head. |
-| R-PND-4 | Golden pandas have the shimmer/sparkle of R-CLR-2 on the island too. |
+| R-PND-4 | Sparkly pandas (and legacy golden ones) have their sparkles on the island too, and a sparkle badge in the Panda Book. |
 
 ---
 
@@ -301,7 +302,7 @@ interface SpeechProvider {
 | R-UI-2 | Touch targets ≥ 48 px; primary actions (Play, Enter, Next) ≥ 64 px. |
 | R-UI-3 | Visual polish over quantity: consistent easing, subtle transitions (≤ 400 ms typical), no jarring flashes. Refined, professional feel. |
 | R-UI-4 | Sufficient colour contrast for word/answer text (WCAG AA). Correct/incorrect feedback is never conveyed by colour alone (motion and icon too). |
-| R-SND-1 | Sound effects synthesised in code with Web Audio (no audio asset licensing): correct chime, soft try-again tone, panda squeaks, UI taps, reward fanfare (bigger for golden). |
+| R-SND-1 | Sound effects synthesised in code with Web Audio (no audio asset licensing): correct chime, soft try-again tone, panda squeaks, UI taps, reward fanfare (bigger for a sparkly panda). |
 | R-SND-2 | Optional ambient background audio (gentle, synthesised), **off by default**, and ducked/silenced while a word or sentence is being spoken. |
 | R-SND-3 | A mute toggle is reachable from the home screen as well as the parent area. |
 
@@ -314,7 +315,7 @@ interface SpeechProvider {
 3. **Play** → language flags (R-LNG-1) → difficulty picker (Easy / Medium / Hard icons).
 4. **Lesson overlay** (10 words) over the dimmed, paused island.
 5. **Results** (X/10 + stars).
-6. If earned: **colour** (skipped for golden) → **name**.
+6. If earned: **colour** → **name**.
 7. **Back to island** with camera zoom to the new panda's arrival.
 
 ---
@@ -389,7 +390,7 @@ Each milestone must be playable and deployable to Vercel.
 
 ### M3 — Island and pandas
 - Procedural island and pandas (§9), all animations and tap reactions.
-- Rewards (8/10 panda, 10/10 golden), colour + naming flows, random names, arrival camera zoom.
+- Rewards (8/10 panda, 10/10 sparkly panda), colour + naming flows, random names, arrival camera zoom.
 - Starter panda on profile creation (replacing the M1 placeholder avatar).
 - Panda Book with island cap and swap behaviour.
 - Adaptive performance (§10).

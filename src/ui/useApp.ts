@@ -41,8 +41,8 @@ export type Screen =
   | { name: 'levelPicker'; lang: Language }
   | { name: 'lesson'; setup: LessonSetup }
   | { name: 'results'; lang: Language; level: Level; score: LessonScore; reward: Reward }
-  | { name: 'newPandaColor' }
-  | { name: 'newPandaName'; color: PandaColor }
+  | { name: 'newPandaColor'; sparkly: boolean }
+  | { name: 'newPandaName'; color: PandaColor; sparkly: boolean }
   | { name: 'pandaBook' }
   | { name: 'parent' };
 
@@ -58,6 +58,43 @@ function applySettings(s: DeviceSettings, speech: AppSpeechProvider) {
 }
 
 export type ToggleOutcome = 'on' | 'off' | 'full';
+
+/**
+ * Launch-time storage guard. WebKit can leave the first IndexedDB open of a page load hanging
+ * forever (the app sat on the loading panda until a manual refresh), and opens can fail
+ * transiently. Each attempt gets a fresh connection; if none answers, reload once, and only then
+ * fall back to memory (which shows no profiles and saves nothing).
+ */
+const BOOT_TIMEOUT_MS = 2500;
+const BOOT_ATTEMPTS = 3;
+const BOOT_RELOAD_KEY = 'panda-boot-reloaded';
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = window.setTimeout(() => reject(new Error(`Storage did not answer within ${ms} ms`)), ms);
+    p.then(
+      (v) => {
+        window.clearTimeout(t);
+        resolve(v);
+      },
+      (e: unknown) => {
+        window.clearTimeout(t);
+        reject(e instanceof Error ? e : new Error(String(e)));
+      },
+    );
+  });
+}
+
+function reloadOnce(): boolean {
+  try {
+    if (sessionStorage.getItem(BOOT_RELOAD_KEY)) return false;
+    sessionStorage.setItem(BOOT_RELOAD_KEY, '1');
+  } catch {
+    return false;
+  }
+  window.location.reload();
+  return true;
+}
 
 export function useApp() {
   const [repo, setRepo] = useState<Repository>(() => createIdbRepository());
@@ -81,14 +118,30 @@ export function useApp() {
       let r = repo;
       let s: DeviceSettings = DEFAULT_SETTINGS;
       let list: Profile[] = [];
-      try {
-        [s, list] = await Promise.all([r.getSettings(), r.listProfiles()]);
-      } catch (err) {
-        console.warn('Storage unavailable, using memory only', err);
-        r = createMemoryRepository();
-        if (alive) setRepo(r);
+      let ok = false;
+      for (let attempt = 0; attempt < BOOT_ATTEMPTS && !ok; attempt++) {
+        if (attempt > 0) r = createIdbRepository();
+        try {
+          [s, list] = await withTimeout(Promise.all([r.getSettings(), r.listProfiles()]), BOOT_TIMEOUT_MS);
+          ok = true;
+        } catch (err) {
+          console.warn(`Storage attempt ${attempt + 1} of ${BOOT_ATTEMPTS} failed`, err);
+        }
+        if (!alive) return;
       }
-      if (!alive) return;
+      if (ok) {
+        if (r !== repo) setRepo(r);
+        try {
+          sessionStorage.removeItem(BOOT_RELOAD_KEY);
+        } catch {
+          // sessionStorage unavailable: nothing to clear.
+        }
+      } else {
+        if (reloadOnce()) return;
+        console.warn('Storage unavailable, using memory only');
+        r = createMemoryRepository();
+        setRepo(r);
+      }
       applySettings(s, speech);
       setSettings(s);
       setProfiles(list);
@@ -209,12 +262,12 @@ export function useApp() {
   };
 
   const afterResults = (reward: Reward) => {
-    if (reward.kind === 'golden') setScreen({ name: 'newPandaName', color: 'golden' });
-    else if (reward.kind === 'panda') setScreen({ name: 'newPandaColor' });
-    else setScreen({ name: 'home' });
+    if (reward.kind === 'sparkly' || reward.kind === 'panda') {
+      setScreen({ name: 'newPandaColor', sparkly: reward.kind === 'sparkly' });
+    } else setScreen({ name: 'home' });
   };
 
-  const createEarnedPanda = async (color: PandaColor, name: string) => {
+  const createEarnedPanda = async (color: PandaColor, name: string, sparkly: boolean) => {
     if (!profile) return;
     const now = Date.now();
     const panda: Panda = {
@@ -226,6 +279,7 @@ export function useApp() {
       onIsland: true,
       isStarter: false,
       islandSince: now,
+      ...(sparkly ? { sparkly: true } : {}),
     };
     const rows = placeNewPanda(pandas, panda, cap, now);
     await repo.putPandas(rows);

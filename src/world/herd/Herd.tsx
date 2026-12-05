@@ -463,7 +463,7 @@ export function Herd({ pandas, arrivalPandaId, evictedPandaIds, onPandaTap, pand
         fx.blobs.set(blobCount++, b.x, sy, b.z, 0.95 * shade, (0.95 + lie * 0.45) * shade, b.heading);
       }
 
-      if (a.panda.color === 'golden') gold.push({ x: b.x, y: ground, z: b.z, k: 1 - a.pose.leave });
+      if (a.panda.sparkly || a.panda.color === 'golden') gold.push({ x: b.x, y: ground, z: b.z, k: 1 - a.pose.leave });
       if (a.pose.sleepy > 0.02 && !a.leaving) {
         sleepers.push({ x: b.x, y: ground, z: b.z, heading: b.heading, k: a.pose.sleepy, seed: a.pose.phase % 1 });
       }

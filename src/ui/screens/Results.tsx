@@ -24,29 +24,29 @@ const CONFETTI_COLORS = ['#f5b942', '#ef8fa8', '#6fa8dc', '#6cc4a4', '#a58fd6', 
 
 export default function Results({ lang, score, reward, onContinue }: Props) {
   const t = LESSON_TEXT[lang];
-  const golden = reward.kind === 'golden';
+  const perfect = reward.kind === 'sparkly';
   const earned = reward.kind !== 'none';
 
   useEffect(() => {
-    if (golden) sfx.play('fanfareGolden');
+    if (perfect) sfx.play('fanfareGolden');
     else if (earned) sfx.play('fanfare');
     else sfx.play('correct');
-  }, [golden, earned]);
+  }, [perfect, earned]);
 
   const pieces = useMemo(() => {
-    const n = golden ? 44 : earned ? 24 : 0;
+    const n = perfect ? 44 : earned ? 24 : 0;
     return Array.from({ length: n }, (_, i) => ({
       left: Math.random() * 100,
       delay: Math.random() * 0.9,
       dur: 2.4 + Math.random() * 1.8,
-      color: golden && i % 2 === 0 ? '#f5c542' : CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+      color: perfect && i % 2 === 0 ? '#f5c542' : CONFETTI_COLORS[i % CONFETTI_COLORS.length],
       rot: Math.random() * 360,
       round: i % 3 === 0,
     }));
-  }, [golden, earned]);
+  }, [perfect, earned]);
 
   return (
-    <div className={`overlay overlay-center results${golden ? ' is-golden' : ''}`} lang={lang}>
+    <div className={`overlay overlay-center results${perfect ? ' is-perfect' : ''}`} lang={lang}>
       <div className="confetti" aria-hidden="true">
         {pieces.map((p, i) => (
           <i
@@ -77,11 +77,11 @@ export default function Results({ lang, score, reward, onContinue }: Props) {
         <p className="encourage">{message(t, score.correct, score.total)}</p>
         {earned && (
           <div className="reward-badge">
-            {golden ? <SparkleIcon size={30} /> : null}
-            <span className={`reward-panda${golden ? ' golden' : ''}`}>
-              <PandaFace color={golden ? 'golden' : 'classic'} size={72} />
+            {perfect ? <SparkleIcon size={30} /> : null}
+            <span className={`reward-panda${perfect ? ' sparkly' : ''}`}>
+              <PandaFace color="classic" size={72} />
             </span>
-            {golden ? <SparkleIcon size={30} /> : null}
+            {perfect ? <SparkleIcon size={30} /> : null}
           </div>
         )}
         <button type="button" className="btn btn-primary btn-lg" aria-label={t.continue} onClick={onContinue}>
