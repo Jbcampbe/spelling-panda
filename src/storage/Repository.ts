@@ -1,5 +1,6 @@
 import type {
   DeviceSettings,
+  Language,
   Level,
   LevelCycle,
   Panda,
@@ -25,8 +26,10 @@ export interface Repository {
   putPandas(pandas: Panda[]): Promise<void>;
 
   // Word progress
+  /** All languages' progress for the level; word ids are unique across languages. */
   listWordProgress(profileId: string, level: Level): Promise<WordProgress[]>;
-  getLevelCycle(profileId: string, level: Level): Promise<LevelCycle>; // defaults to cycle 1
+  /** Cycles are tracked per language and level (SPEC R-SEL-6). Defaults to cycle 1. */
+  getLevelCycle(profileId: string, lang: Language, level: Level): Promise<LevelCycle>;
 
   /**
    * R-PRF-6: write all results of a lesson (or partial lesson on leave) in ONE transaction.

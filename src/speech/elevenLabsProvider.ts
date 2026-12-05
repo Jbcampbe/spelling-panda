@@ -1,4 +1,4 @@
-import type { WordEntry } from '../types';
+import type { Language, WordEntry } from '../types';
 import type { SpeakingListener, SpeechProvider } from './SpeechProvider';
 import type { VoiceLike } from './voiceSelect';
 import { WebSpeechProvider } from './webSpeechProvider';
@@ -75,10 +75,20 @@ export class ElevenLabsSpeechProvider implements SpeechProvider {
     );
   }
 
-  /** Parent voice test (R-SPK-8). The server only speaks its fixed test phrase. */
-  speakTest(text: string, voiceURI?: string): Promise<void> {
-    if (!this.useAi(voiceURI)) return this.fallback.speakTest(text, voiceURI);
-    return this.play('kind=test', undefined, () => this.fallback.speakTest(text, voiceURI));
+  speakMeaning(word: WordEntry): Promise<void> {
+    if (!word.meaning) return Promise.resolve();
+    if (!this.useAi()) return this.fallback.speakMeaning(word);
+    return this.play(`id=${encodeURIComponent(word.id)}&kind=meaning`, undefined, () =>
+      this.fallback.speakMeaning(word),
+    );
+  }
+
+  /** Parent voice test (R-SPK-8). The server only speaks its fixed test phrase for `lang`. */
+  speakTest(text: string, voiceURI?: string, lang: Language = 'en'): Promise<void> {
+    if (!this.useAi(voiceURI)) return this.fallback.speakTest(text, voiceURI, lang);
+    return this.play(`kind=test&lang=${lang}`, undefined, () =>
+      this.fallback.speakTest(text, voiceURI, lang),
+    );
   }
 
   cancel(): void {

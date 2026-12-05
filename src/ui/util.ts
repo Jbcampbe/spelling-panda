@@ -1,5 +1,3 @@
-import type { Level } from '../types';
-
 export function isMockSpeech(): boolean {
   if (typeof window === 'undefined') return false;
   return window.__PANDA_MOCK_SPEECH__ === true || new URLSearchParams(window.location.search).get('mockSpeech') === '1';
@@ -13,8 +11,6 @@ export function newId(): string {
 export function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 }
-
-export const LEVEL_LABEL: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
 declare global {
   interface Window {

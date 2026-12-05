@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { AppSpeechProvider } from '../../speech';
-import type { DeviceSettings, Profile } from '../../types';
-import { ArrowLeftIcon, DownloadIcon, TrashIcon, WarnIcon } from '../icons';
+import { AVAILABLE_LANGUAGES } from '../../data/words';
+import { LANGUAGES, type DeviceSettings, type Language, type Profile } from '../../types';
+import { browserLanguage, LANGUAGE_NAME, PARENT_TEXT } from '../i18n';
+import { ArrowLeftIcon, DownloadIcon, FlagIcon, TrashIcon, WarnIcon } from '../icons';
 import { getInstallEvent, onInstallEventChange } from '../util';
 
 interface Props {
@@ -20,6 +22,13 @@ const isStandalone = () =>
   window.matchMedia?.('(display-mode: standalone)').matches === true ||
   (navigator as unknown as { standalone?: boolean }).standalone === true;
 
+/** Spoken by the voice test; the server speaks its own copy of these (api/tts.ts). */
+const TEST_TEXT: Record<Language, string> = {
+  en: 'Hello! Can you spell panda?',
+  pt: 'Olá! Você sabe soletrar panda?',
+  fr: 'Bonjour ! Sais-tu écrire panda ?',
+};
+
 /** R-PAR-2 / R-PAR-3: the only place with explanatory text. */
 export default function Parent({ speech, settings, profile, onChange, onDelete, onBack }: Props) {
   const [voices, setVoices] = useState(() => speech.getUsVoices());
@@ -33,68 +42,87 @@ export default function Parent({ speech, settings, profile, onChange, onDelete, 
 
   const available = speech.isAvailable();
   const ios = isIos();
+  const uiLang: Language = settings.uiLang ?? browserLanguage();
+  const t = PARENT_TEXT[uiLang];
+  const test = (lang: Language) =>
+    void speech.speakTest(TEST_TEXT[lang], lang === 'en' ? settings.voiceURI : undefined, lang).catch(() => {});
 
   return (
-    <div className="screen screen-parent">
+    <div className="screen screen-parent" lang={uiLang}>
       <header className="topbar">
-        <button type="button" className="icon-btn" aria-label="Back" onClick={onBack}>
+        <button type="button" className="icon-btn" aria-label={t.back} onClick={onBack}>
           <ArrowLeftIcon size={26} />
         </button>
-        <h1 className="parent-title">Parent area</h1>
+        <h1 className="parent-title">{t.title}</h1>
       </header>
       <div className="parent-body">
         {!available && (
           <p className="notice" role="alert">
             <WarnIcon size={22} />
-            <span>
-              Speech is not available in this browser, so words cannot be read aloud. Medium and
-              Hard lessons need sound. Try Safari, Chrome or Edge.
-            </span>
+            <span>{t.noSpeech}</span>
           </p>
         )}
 
         <section className="panel">
-          <h2>Voice</h2>
-          <p>
-            Choose the voice that reads the words. Automatic uses a natural AI voice when online,
-            and the device voice when offline. You can also pick one of this device&apos;s voices.
-          </p>
+          <h2>{t.language}</h2>
+          <p>{t.languageHelp}</p>
           <div className="field-row">
             <select
               className="select"
-              aria-label="Voice"
+              aria-label={t.language}
+              value={settings.uiLang ?? ''}
+              onChange={(e) => onChange({ uiLang: (e.target.value || undefined) as Language | undefined })}
+            >
+              <option value="">{t.languageAuto}</option>
+              {LANGUAGES.map((l) => (
+                <option key={l} value={l} lang={l}>
+                  {LANGUAGE_NAME[l]}
+                </option>
+              ))}
+            </select>
+          </div>
+        </section>
+
+        <section className="panel">
+          <h2>{t.voice}</h2>
+          <p>{t.voiceHelp}</p>
+          <div className="field-row">
+            <select
+              className="select"
+              aria-label={t.voice}
               value={settings.voiceURI ?? ''}
               onChange={(e) => onChange({ voiceURI: e.target.value || undefined })}
             >
-              <option value="">Automatic (natural AI voice)</option>
+              <option value="">{t.voiceAuto}</option>
               {voices.map((v) => (
                 <option key={v.voiceURI} value={v.voiceURI}>
                   {v.name}
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              className="btn btn-soft"
-              disabled={!available}
-              onClick={() =>
-                void speech
-                  .speakTest('Hello! Can you spell panda?', settings.voiceURI)
-                  .catch(() => {})
-              }
-            >
-              Test
-            </button>
+          </div>
+          <div className="field-row">
+            {AVAILABLE_LANGUAGES.map((l) => (
+              <button
+                key={l}
+                type="button"
+                className="btn btn-soft"
+                disabled={!available}
+                aria-label={t.testFor(LANGUAGE_NAME[l])}
+                onClick={() => test(l)}
+              >
+                <FlagIcon lang={l} width={30} />
+                <span>{t.test}</span>
+              </button>
+            ))}
           </div>
           {available && voices.length === 0 && (
-            <p className="muted">
-              No US English voices were found. The device default will be used.
-            </p>
+            <p className="muted">{t.noUsVoices}</p>
           )}
         </section>
 
         <section className="panel">
-          <h2>Sound</h2>
+          <h2>{t.sound}</h2>
           <label className="toggle">
             <input
               type="checkbox"
@@ -102,7 +130,7 @@ export default function Parent({ speech, settings, profile, onChange, onDelete, 
               onChange={(e) => onChange({ sfxEnabled: e.target.checked })}
             />
             <span className="toggle-track" aria-hidden="true" />
-            <span>Sound effects</span>
+            <span>{t.sfx}</span>
           </label>
           <label className="toggle">
             <input
@@ -111,25 +139,22 @@ export default function Parent({ speech, settings, profile, onChange, onDelete, 
               onChange={(e) => onChange({ ambientEnabled: e.target.checked })}
             />
             <span className="toggle-track" aria-hidden="true" />
-            <span>Gentle background music</span>
+            <span>{t.ambient}</span>
           </label>
         </section>
 
         <section className="panel">
-          <h2>Install this app</h2>
+          <h2>{t.install}</h2>
           {isStandalone() ? (
-            <p>This app is installed. Nice! Your progress is better protected.</p>
+            <p>{t.installed}</p>
           ) : (
             <>
-              <p>
-                Installing the app helps protect progress, because browsers are less likely to clear
-                saved data for installed apps. It also lets the game work offline.
-              </p>
+              <p>{t.installWhy}</p>
               {ios ? (
                 <ol className="steps">
-                  <li>Tap the Share button in Safari.</li>
-                  <li>Choose Add to Home Screen.</li>
-                  <li>Tap Add.</li>
+                  {t.iosSteps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
                 </ol>
               ) : installEvt ? (
                 <button
@@ -140,13 +165,10 @@ export default function Parent({ speech, settings, profile, onChange, onDelete, 
                   }}
                 >
                   <DownloadIcon size={22} />
-                  <span>Install</span>
+                  <span>{t.installBtn}</span>
                 </button>
               ) : (
-                <p className="muted">
-                  Use your browser menu and choose Install app (or Add to Home Screen) if it is
-                  offered.
-                </p>
+                <p className="muted">{t.installMenu}</p>
               )}
             </>
           )}
@@ -154,15 +176,16 @@ export default function Parent({ speech, settings, profile, onChange, onDelete, 
 
         {profile && (
           <section className="panel panel-danger">
-            <h2>Delete player</h2>
+            <h2>{t.deletePlayer}</h2>
             <p>
-              Delete <strong>{profile.name}</strong> and all of their pandas and progress. This
-              cannot be undone.
+              {t.deleteWarn(profile.name)[0]}
+              <strong>{profile.name}</strong>
+              {t.deleteWarn(profile.name)[1]}
             </p>
             {!confirmDelete ? (
               <button type="button" className="btn btn-soft" onClick={() => setConfirmDelete(true)}>
                 <TrashIcon size={22} />
-                <span>Delete {profile.name}</span>
+                <span>{t.deleteBtn(profile.name)}</span>
               </button>
             ) : (
               <div className="field-row">
@@ -176,14 +199,14 @@ export default function Parent({ speech, settings, profile, onChange, onDelete, 
                   }}
                 >
                   <TrashIcon size={22} />
-                  <span>Yes, delete everything</span>
+                  <span>{t.deleteYes}</span>
                 </button>
                 <button
                   type="button"
                   className="btn btn-soft"
                   onClick={() => setConfirmDelete(false)}
                 >
-                  Cancel
+                  {t.cancel}
                 </button>
               </div>
             )}

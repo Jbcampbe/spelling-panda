@@ -1,19 +1,20 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { sfx } from '../../audio/sfxEngine';
-import { WORDS_BY_LEVEL } from '../../data/words';
+import { WORDS } from '../../data/words';
 import { buildLesson } from '../../game/selection';
 import type { AppSpeechProvider } from '../../speech';
 import type { Repository } from '../../storage/Repository';
-import { LEVELS, type Level, type LevelCycle, type Profile, type WordProgress } from '../../types';
-import { ArrowLeftIcon, BambooIcon, SproutIcon, TreeIcon, WarnIcon } from '../icons';
+import { LEVELS, type Language, type Level, type LevelCycle, type Profile, type WordProgress } from '../../types';
+import { ArrowLeftIcon, BambooIcon, FlagIcon, SproutIcon, TreeIcon, WarnIcon } from '../icons';
+import { LESSON_TEXT } from '../i18n';
 import { primeSpeech } from '../primed';
 import type { LessonSetup } from '../useApp';
-import { LEVEL_LABEL } from '../util';
 
 interface Props {
   repo: Repository;
   speech: AppSpeechProvider;
   profile: Profile;
+  lang: Language;
   onBack: () => void;
   onStart: (setup: LessonSetup) => void;
 }
@@ -26,8 +27,9 @@ const ICONS: Record<Level, ReactNode> = {
   hard: <TreeIcon size={84} />,
 };
 
-export default function LevelPicker({ repo, speech, profile, onBack, onStart }: Props) {
+export default function LevelPicker({ repo, speech, profile, lang, onBack, onStart }: Props) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const t = LESSON_TEXT[lang];
   const speechOk = speech.isAvailable();
 
   useEffect(() => {
@@ -36,7 +38,7 @@ export default function LevelPicker({ repo, speech, profile, onBack, onStart }: 
       LEVELS.map(async (level) => {
         const [progress, cycle] = await Promise.all([
           repo.listWordProgress(profile.id, level),
-          repo.getLevelCycle(profile.id, level),
+          repo.getLevelCycle(profile.id, lang, level),
         ]);
         return [level, { progress, cycle }] as const;
       }),
@@ -46,14 +48,14 @@ export default function LevelPicker({ repo, speech, profile, onBack, onStart }: 
       })
       .catch(() => {
         const empty = Object.fromEntries(
-          LEVELS.map((l) => [l, { progress: [], cycle: { profileId: profile.id, level: l, cycle: 1 } }]),
+          LEVELS.map((l) => [l, { progress: [], cycle: { profileId: profile.id, lang, level: l, cycle: 1 } }]),
         ) as unknown as Loaded;
         if (alive) setLoaded(empty);
       });
     return () => {
       alive = false;
     };
-  }, [repo, profile.id]);
+  }, [repo, profile.id, lang]);
 
   // Runs inside the tap gesture: unlock audio and start the first word's speech (R-SPK-6).
   const pick = (level: Level) => {
@@ -62,28 +64,31 @@ export default function LevelPicker({ repo, speech, profile, onBack, onStart }: 
     sfx.play('tap');
     const data = loaded[level];
     const sel = buildLesson({
-      pool: WORDS_BY_LEVEL[level],
+      pool: WORDS[lang][level],
       progress: data.progress,
       cycle: data.cycle.cycle,
       rng: Math.random,
     });
     if (sel.words.length === 0) return;
     primeSpeech(speech, sel.words[0]);
-    onStart({ level, words: sel.words, cycle: sel.cycle, prevCycle: data.cycle.cycle });
+    onStart({ lang, level, words: sel.words, cycle: sel.cycle, prevCycle: data.cycle.cycle });
   };
 
   return (
-    <div className="overlay overlay-center">
+    <div className="overlay overlay-center" lang={lang}>
       <div className="card level-card">
         <header className="card-top">
-          <button type="button" className="icon-btn" aria-label="Back" onClick={onBack}>
+          <button type="button" className="icon-btn" aria-label={t.back} onClick={onBack}>
             <ArrowLeftIcon size={26} />
           </button>
+          <span className="card-flag">
+            <FlagIcon lang={lang} width={48} />
+          </span>
         </header>
         {!speechOk && (
           <p className="notice" role="alert">
             <WarnIcon size={22} />
-            <span>This browser cannot speak words aloud. Ask a grown-up for help (Medium and Hard need sound).</span>
+            <span>{t.noSpeech}</span>
           </p>
         )}
         <div className="level-row">
@@ -94,7 +99,7 @@ export default function LevelPicker({ repo, speech, profile, onBack, onStart }: 
                 key={level}
                 type="button"
                 className={`level-btn level-${level}`}
-                aria-label={LEVEL_LABEL[level]}
+                aria-label={t.level[level]}
                 disabled={disabled}
                 onClick={() => pick(level)}
               >

@@ -4,7 +4,18 @@
 export type Level = 'easy' | 'medium' | 'hard';
 export const LEVELS: readonly Level[] = ['easy', 'medium', 'hard'] as const;
 
-export type Grade = 'K' | '1' | '2' | '3' | '4' | '5';
+/** Lesson languages: US English, Brazilian Portuguese, France French. */
+export type Language = 'en' | 'pt' | 'fr';
+export const LANGUAGES: readonly Language[] = ['en', 'pt', 'fr'] as const;
+
+/** BCP 47 tag for each language's speech and spelling variant. */
+export const LANGUAGE_TAG: Record<Language, string> = { en: 'en-US', pt: 'pt-BR', fr: 'fr-FR' };
+
+/**
+ * School year a word belongs to, per language (SPEC §14.1):
+ * en: US grades K–5; pt: Brazilian "ano" 1–5; fr: CP, CE1, CE2, CM1, CM2.
+ */
+export type Grade = 'K' | '1' | '2' | '3' | '4' | '5' | 'CP' | 'CE1' | 'CE2' | 'CM1' | 'CM2';
 
 export type PandaColor =
   | 'classic'
@@ -64,6 +75,7 @@ export interface WordProgress {
 
 export interface LevelCycle {
   profileId: string;
+  lang: Language;
   level: Level;
   cycle: number; // starts at 1
 }
@@ -72,17 +84,25 @@ export interface DeviceSettings {
   voiceURI?: string;
   sfxEnabled: boolean; // default true
   ambientEnabled: boolean; // default false
+  /** Language of the parent area. Unset = follow the browser language. */
+  uiLang?: Language;
 }
 
 export const DEFAULT_SETTINGS: DeviceSettings = { sfxEnabled: true, ambientEnabled: false };
 
 export interface WordEntry {
-  id: string; // e.g. "easy-cat"
-  word: string; // /^[a-z]+$/
+  id: string; // e.g. "easy-cat" (English) or "pt-easy-gato"
+  /** Added when the library loads; not stored in the JSON files. */
+  lang: Language;
+  word: string; // lowercase letters of the language's alphabet
   level: Level;
   grade: Grade;
   sentence: string;
   homophoneGroup?: string;
+  /** What speech reads in place of `word`, e.g. a noun with its article ("le chat"). */
+  spoken?: string;
+  /** Short English description, read aloud by the English-meaning button (pt and fr only). */
+  meaning?: string;
 }
 
 /** Outcome of a single word within a lesson. */

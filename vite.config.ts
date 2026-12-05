@@ -27,7 +27,7 @@ function ttsApi(): Plugin {
 export default defineConfig(({ mode }) => {
   // Server-only secret: load it into process.env for the middleware. Never expose it as VITE_*.
   const env = loadEnv(mode, process.cwd(), '');
-  for (const key of ['ELEVENLABS_API_KEY', 'ELEVENLABS_VOICE_ID']) {
+  for (const key of ['ELEVENLABS_API_KEY', 'ELEVENLABS_VOICE_ID', 'ELEVENLABS_VOICE_ID_PT', 'ELEVENLABS_VOICE_ID_FR']) {
     if (env[key] && !process.env[key]) process.env[key] = env[key];
   }
   return {

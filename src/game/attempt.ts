@@ -1,4 +1,5 @@
-import type { WordEntry, WordResult } from '../types';
+import type { Language, Level, WordEntry, WordResult } from '../types';
+import { answersMatch } from './language';
 
 export const MAX_TRIES = 3;
 
@@ -7,6 +8,8 @@ export type AttemptStatus = 'typing' | 'correct' | 'revealed';
 export interface AttemptState {
   wordId: string;
   word: string;
+  level: Level;
+  lang: Language;
   /** Number of submitted tries so far. */
   tries: number;
   /** Wrong attempts so far, oldest first (shown faded above the input, R-LSN-8). */
@@ -18,15 +21,17 @@ export interface AttemptState {
   firstTry: boolean;
 }
 
-/** R-LSN-6: case-insensitive, trimmed, exact. */
-export function checkAnswer(input: string, word: Pick<WordEntry, 'word'>): boolean {
-  return input.trim().toLowerCase() === word.word.trim().toLowerCase();
+/** R-LSN-6 (see answersMatch for the accent and ligature rules). */
+export function checkAnswer(input: string, word: Pick<WordEntry, 'word' | 'level' | 'lang'>): boolean {
+  return answersMatch(input, word.word, word.level, word.lang);
 }
 
-export function newAttempt(word: Pick<WordEntry, 'id' | 'word'>): AttemptState {
+export function newAttempt(word: Pick<WordEntry, 'id' | 'word' | 'level' | 'lang'>): AttemptState {
   return {
     wordId: word.id,
     word: word.word,
+    level: word.level,
+    lang: word.lang,
     tries: 0,
     attempts: [],
     status: 'typing',
@@ -41,7 +46,7 @@ export function submitTry(state: AttemptState, input: string): AttemptState {
   const trimmed = input.trim();
   if (trimmed === '') return state;
   const tries = state.tries + 1;
-  if (checkAnswer(trimmed, { word: state.word })) {
+  if (checkAnswer(trimmed, state)) {
     return { ...state, tries, status: 'correct', firstTry: tries === 1 };
   }
   return {

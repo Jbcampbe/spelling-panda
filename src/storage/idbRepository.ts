@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import {
   DEFAULT_SETTINGS,
   type DeviceSettings,
+  type Language,
   type Level,
   type LevelCycle,
   type Panda,
@@ -18,7 +19,8 @@ interface PandaDB extends DBSchema {
     value: WordProgress;
     indexes: { 'profileId-level': [string, string] };
   };
-  cycles: { key: [string, string]; value: LevelCycle };
+  /** v2: keyed by [profileId, lang, level]. v1 had no lang (English only). */
+  cycles: { key: [string, string, string]; value: LevelCycle };
   settings: { key: string; value: DeviceSettings };
 }
 
@@ -28,15 +30,26 @@ const SETTINGS_KEY = 'device';
 export function createIdbRepository(dbName = 'panda-world'): Repository {
   let dbPromise: Promise<IDBPDatabase<PandaDB>> | undefined;
   const db = () =>
-    (dbPromise ??= openDB<PandaDB>(dbName, 1, {
-      upgrade(d) {
-        d.createObjectStore('profiles', { keyPath: 'id' });
-        const pandas = d.createObjectStore('pandas', { keyPath: 'id' });
-        pandas.createIndex('profileId', 'profileId');
-        const progress = d.createObjectStore('progress', { keyPath: ['profileId', 'wordId'] });
-        progress.createIndex('profileId-level', ['profileId', 'level']);
-        d.createObjectStore('cycles', { keyPath: ['profileId', 'level'] });
-        d.createObjectStore('settings');
+    (dbPromise ??= openDB<PandaDB>(dbName, 2, {
+      async upgrade(d, oldVersion, _newVersion, tx) {
+        if (oldVersion < 1) {
+          d.createObjectStore('profiles', { keyPath: 'id' });
+          const pandas = d.createObjectStore('pandas', { keyPath: 'id' });
+          pandas.createIndex('profileId', 'profileId');
+          const progress = d.createObjectStore('progress', { keyPath: ['profileId', 'wordId'] });
+          progress.createIndex('profileId-level', ['profileId', 'level']);
+          d.createObjectStore('settings');
+        }
+        // v2: cycles become per language. Existing (v1) cycles are English.
+        let old: LevelCycle[] = [];
+        if (oldVersion >= 1) {
+          // The v1 store has the old key shape, so read it untyped.
+          const v1 = tx.objectStore('cycles' as never) as unknown as { getAll(): Promise<LevelCycle[]> };
+          old = await v1.getAll();
+          d.deleteObjectStore('cycles');
+        }
+        const cycles = d.createObjectStore('cycles', { keyPath: ['profileId', 'lang', 'level'] });
+        for (const c of old) await cycles.put({ ...c, lang: c.lang ?? 'en' });
       },
     }));
 
@@ -56,7 +69,7 @@ export function createIdbRepository(dbName = 'panda-world'): Repository {
       for (const k of pandaKeys) ops.push(tx.objectStore('pandas').delete(k));
       const range = IDBKeyRange.bound([profileId, ''], [profileId, '￿']);
       ops.push(tx.objectStore('progress').delete(range));
-      ops.push(tx.objectStore('cycles').delete(range));
+      ops.push(tx.objectStore('cycles').delete(IDBKeyRange.bound([profileId], [profileId, []])));
       ops.push(tx.done);
       await Promise.all(ops);
     },
@@ -71,8 +84,8 @@ export function createIdbRepository(dbName = 'panda-world'): Repository {
     async listWordProgress(profileId: string, level: Level) {
       return (await db()).getAllFromIndex('progress', 'profileId-level', [profileId, level]);
     },
-    async getLevelCycle(profileId: string, level: Level) {
-      return (await (await db()).get('cycles', [profileId, level])) ?? { profileId, level, cycle: 1 };
+    async getLevelCycle(profileId: string, lang: Language, level: Level) {
+      return (await (await db()).get('cycles', [profileId, lang, level])) ?? { profileId, lang, level, cycle: 1 };
     },
     async commitLesson({ progress, cycle, pandas }) {
       const tx = (await db()).transaction(['progress', 'cycles', 'pandas'], 'readwrite');
