@@ -1,5 +1,5 @@
 /**
- * Word library validator (SPEC §14.3). Usage:
+ * Word library validator (content rules in the README). Usage:
  *   npm run validate:words                          # validate every language (fails build on error)
  *   npm run validate:words -- --lang pt             # one language only
  *   npm run validate:words -- --lang pt --level easy

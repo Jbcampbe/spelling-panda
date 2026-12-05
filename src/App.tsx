@@ -92,7 +92,8 @@ export default function App() {
       );
       break;
     case 'home':
-      content = profile && (
+      // While the world plays a show (new islet, welcome, celebration) only its skip button shows.
+      content = profile && !app.show && (
         <Home
           profile={profile}
           avatarColor={avatarColor}
@@ -183,13 +184,13 @@ export default function App() {
             <Suspense fallback={null}>
               <World
                 pandas={islandPandas(pandas, app.cap)}
+                islets={app.islets}
+                worldComplete={!!profile.worldCompleteAt}
                 paused={screen.name !== 'home'}
                 dimmed={dimmed}
-                arrivalPandaId={app.arrival?.pandaId}
-                evictedPandaIds={app.arrival?.evicted}
-                onArrivalDone={app.clearArrival}
+                show={app.show ?? undefined}
+                onShowDone={app.clearShow}
                 onPandaTap={() => sfx.play('squeak')}
-                onPandaCapChange={app.setWorldCap}
                 reducedMotion={reduced}
               />
             </Suspense>

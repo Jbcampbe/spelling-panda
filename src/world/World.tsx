@@ -1,8 +1,14 @@
 import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import * as THREE from 'three';
 import { sfx } from '../audio/sfxEngine';
+import { Bridges } from './archipelago/Bridges';
+import { Director, type DirectorApi } from './archipelago/Director';
+import { PHASES, firstPhase, type Phase, type ShowProgress } from './archipelago/show';
+import { createWorldEnv, type WorldEnv } from './archipelago/env';
+import { Rainbow } from './archipelago/Rainbow';
+import { RING_RADIUS } from './archipelago/slots';
 import { CameraRig, type CameraApi } from './CameraRig';
 import { Herd, type HerdApi } from './herd/Herd';
 import { Clouds } from './island/Clouds';
@@ -10,7 +16,7 @@ import { Island } from './island/Island';
 import { Lights } from './Lights';
 import { tickWorldTime } from './materials';
 import { MAX_TIER, QUALITY_TIERS, clampTier, initialTierIndex, tierDpr } from './quality';
-import type { WorldProps } from './types';
+import type { WorldProps, WorldShow } from './types';
 import './world.css';
 
 export type { WorldProps } from './types';
@@ -166,18 +172,69 @@ function Controls({ herd, rig }: { herd: RefObject<HerdApi | null>; rig: RefObje
   );
 }
 
+/** Double-tap an island to fly the camera over to it. */
+function DoubleTapFly({ env, rig, enabled }: { env: WorldEnv; rig: RefObject<CameraApi | null>; enabled: boolean }) {
+  const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
+  const enabledRef = useRef(enabled);
+  useLayoutEffect(() => {
+    enabledRef.current = enabled;
+  });
+  useEffect(() => {
+    const el = gl.domElement;
+    let down: { x: number; y: number; t: number } | null = null;
+    let last: { x: number; y: number; t: number } | null = null;
+    const ray = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const hit = new THREE.Vector3();
+    const onDown = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    };
+    const onUp = (e: PointerEvent) => {
+      const d = down;
+      down = null;
+      if (!d || !enabledRef.current) return;
+      const now = performance.now();
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10 || now - d.t > 350) return;
+      const tap = { x: e.clientX, y: e.clientY, t: now };
+      if (last && now - last.t < 380 && Math.hypot(tap.x - last.x, tap.y - last.y) < 40) {
+        last = null;
+        const rect = el.getBoundingClientRect();
+        ndc.set(((tap.x - rect.left) / rect.width) * 2 - 1, -((tap.y - rect.top) / rect.height) * 2 + 1);
+        ray.setFromCamera(ndc, camera);
+        if (!ray.ray.intersectPlane(plane, hit)) return;
+        const island = env.islandAt(hit.x, hit.z);
+        if (island && Math.hypot(hit.x - island.x, hit.z - island.z) < 7.2) rig.current?.flyTo(island.x, island.z);
+        return;
+      }
+      last = tap;
+    };
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointerup', onUp);
+    return () => {
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointerup', onUp);
+    };
+  }, [gl, camera, env, rig]);
+  return null;
+}
+
+/** Pixel scale for point sprites (sparkles, fireworks), tracked from the canvas size. */
+function usePxScale(): number {
+  const size = useThree((s) => s.size);
+  const gl = useThree((s) => s.gl);
+  return size.height * gl.getPixelRatio() * 0.5;
+}
+
+function PxScale({ children }: { children: (px: number) => ReactNode }) {
+  return <>{children(usePxScale())}</>;
+}
+
+const showRises = (show: WorldShow | undefined) => show?.rise ?? [];
+
 export default function World(props: WorldProps) {
-  const {
-    pandas,
-    paused,
-    dimmed = false,
-    arrivalPandaId,
-    onArrivalDone,
-    evictedPandaIds,
-    onPandaTap,
-    onPandaCapChange,
-    forceQualityTier,
-  } = props;
+  const { pandas, islets, worldComplete = false, paused, dimmed = false, show, onShowDone, onPandaTap, forceQualityTier } = props;
   const prefersReduced = usePrefersReducedMotion();
   const reducedMotion = props.reducedMotion ?? prefersReduced;
   const visible = usePageVisible();
@@ -192,30 +249,57 @@ export default function World(props: WorldProps) {
   // the real work when the adaptive tier drops).
   const decorDensity = QUALITY_TIERS[forced ?? startTier].decorDensity;
 
-  const capRef = useRef(onPandaCapChange);
-  useEffect(() => {
-    capRef.current = onPandaCapChange;
-  }, [onPandaCapChange]);
-  useEffect(() => {
-    capRef.current?.(tier.pandaCap);
-  }, [tier.pandaCap]);
+  // The world as pandas see it. Islets rising in this show start out of reach.
+  const isletKey = islets.join(',');
+  const showKey = show?.key ?? '';
+  const env = useMemo(() => {
+    const e = createWorldEnv(islets);
+    for (const i of showRises(show)) e.setSolid(i, false);
+    return e;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt per islet list / show
+  }, [isletKey, showKey]);
 
-  // Never render more than the tier's cap (keep an arriving panda in view).
-  const shown = useMemo(() => {
-    if (pandas.length <= tier.pandaCap) return pandas;
-    const head = pandas.slice(0, tier.pandaCap);
-    if (arrivalPandaId && !head.some((p) => p.id === arrivalPandaId)) {
-      const arriving = pandas.find((p) => p.id === arrivalPandaId);
-      if (arriving) head[head.length - 1] = arriving;
+  // Show progress, read every frame by the islands, bridges and rainbow.
+  const progress = useMemo<ShowProgress>(() => {
+    const p: ShowProgress = { rise: new Map(), build: new Map(), rainbow: worldComplete && !show?.complete ? 1 : 0 };
+    for (const i of showRises(show)) {
+      p.rise.set(i, 0);
+      p.build.set(i, 0);
     }
-    return head;
-  }, [pandas, tier.pandaCap, arrivalPandaId]);
+    return p;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset per show only
+  }, [showKey]);
+  useEffect(() => {
+    if (worldComplete && !show?.complete) progress.rainbow = 1;
+  }, [worldComplete, show, progress]);
+
+  const [phaseState, setPhase] = useState<{ key: string; phase: Phase }>({ key: '', phase: 'done' });
+  const phase: Phase = phaseState.key === showKey ? phaseState.phase : firstPhase(show);
+  const setPhaseForShow = (p: Phase) => setPhase({ key: showKey, phase: p });
+  const at = PHASES.indexOf(phase);
+
+  // Pandas still waiting for their moment in the show stay out of the world.
+  const shown = useMemo(() => {
+    if (!show || phase === 'done') return pandas;
+    const hidden = new Set<string>();
+    if (at < PHASES.indexOf('return')) for (const id of show.returning ?? []) hidden.add(id);
+    if (at < PHASES.indexOf('arrival') && show.arrivalPandaId) hidden.add(show.arrivalPandaId);
+    return pandas.filter((p) => !hidden.has(p.id));
+  }, [pandas, show, phase, at]);
 
   const herd = useRef<HerdApi | null>(null);
   const rig = useRef<CameraApi | null>(null);
+  const director = useRef<DirectorApi | null>(null);
+  const showing = !!show && phase !== 'done';
   // Play controls only while the island is the thing on screen.
-  const playable = !paused && !dimmed && !arrivalPandaId;
+  const playable = !paused && !dimmed && !showing;
   const frameloop = paused || !visible ? 'never' : 'always';
+
+  const islandCentres = useMemo(
+    () => env.islands.filter((i) => i.index < 0 || !showRises(show).includes(i.index) || phase !== 'rise').map((i) => ({ x: i.x, z: i.z })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- show is keyed by env
+    [env, phase],
+  );
 
   return (
     <div className={dimmed ? 'pw-world pw-world--dimmed' : 'pw-world'}>
@@ -224,7 +308,7 @@ export default function World(props: WorldProps) {
         dpr={tierDpr(tier)}
         shadows="percentage"
         gl={{ alpha: true, antialias: true, powerPreference: 'high-performance', premultipliedAlpha: true }}
-        camera={{ fov: 36, near: 0.5, far: 120, position: [9, 9, 13] }}
+        camera={{ fov: 36, near: 0.5, far: 320, position: [9, 9, 13] }}
         style={{ position: 'absolute', inset: 0 }}
       >
         {forced === null && (
@@ -239,27 +323,82 @@ export default function World(props: WorldProps) {
         <FrameSetup />
         <Lights shadows={tier.shadows} mapSize={tier.shadowMapSize} />
         <Bob amount={reducedMotion ? 0.3 : 1}>
-          <Island decorDensity={decorDensity} shadows={tier.shadows} />
+          {env.islands.map((i) => (
+            <Island
+              key={i.index}
+              island={i}
+              decorDensity={decorDensity}
+              shadows={tier.shadows}
+              animate={!reducedMotion}
+              rise={i.index < 0 ? undefined : () => progress.rise.get(i.index) ?? 1}
+            />
+          ))}
+          <Bridges
+            env={env}
+            build={(i) => progress.build.get(i) ?? 1}
+            onPlank={() => sfx.play('plank')}
+          />
           <Herd
             pandas={shown}
-            arrivalPandaId={arrivalPandaId}
-            evictedPandaIds={evictedPandaIds}
+            env={env}
+            arrivalPandaId={phase === 'arrival' ? show?.arrivalPandaId : undefined}
+            arrivalIslet={show?.arrivalIslet}
+            returningPandaIds={show && at >= PHASES.indexOf('return') && phase !== 'done' ? show.returning : undefined}
+            evictedPandaIds={show?.evicted}
+            animBudget={tier.animBudget}
             onPandaTap={onPandaTap}
             pandaShadows={tier.pandaShadows}
             apiRef={herd}
             onInteract={() => rig.current?.poke()}
           />
+          {(islets.length > 0 || worldComplete) && <Rainbow radius={RING_RADIUS + 9} progress={() => progress.rainbow} />}
+          <PxScale>
+            {(px) => (
+              <Director
+                show={show}
+                env={env}
+                progress={progress}
+                phase={phase}
+                setPhase={setPhaseForShow}
+                rig={rig}
+                herd={herd}
+                reducedMotion={reducedMotion}
+                onDone={onShowDone}
+                apiRef={director}
+                pxScale={px}
+              />
+            )}
+          </PxScale>
         </Bob>
-        <Clouds count={CLOUD_COUNT[tierIndex]} animate={!reducedMotion} />
+        <Clouds count={CLOUD_COUNT[tierIndex]} animate={!reducedMotion} spread={islets.length > 0 ? 2.7 : 1} />
         <CameraRig
           herd={herd}
-          arrivalPandaId={arrivalPandaId}
-          onArrivalDone={onArrivalDone}
+          islands={islandCentres}
+          arrivalPandaId={phase === 'arrival' ? show?.arrivalPandaId : undefined}
+          onArrivalDone={() => director.current?.arrivalDone()}
           reducedMotion={reducedMotion}
           apiRef={rig}
         />
+        <DoubleTapFly env={env} rig={rig} enabled={playable} />
       </Canvas>
       {playable && <Controls herd={herd} rig={rig} />}
+      {showing && !paused && (
+        <button
+          type="button"
+          className="pw-skip"
+          aria-label="Skip"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            director.current?.skip();
+          }}
+        >
+          <span className="pw-skip-icon" aria-hidden="true">
+            <svg width="30" height="30" viewBox="0 0 24 24">
+              <path d="M5 6l7 6-7 6zM12 6l7 6-7 6z" fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+            </svg>
+          </span>
+        </button>
+      )}
     </div>
   );
 }

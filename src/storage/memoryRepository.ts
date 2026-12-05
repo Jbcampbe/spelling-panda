@@ -36,6 +36,10 @@ export function createMemoryRepository(): Repository {
       for (const [k, v] of progress) if (v.profileId === profileId) progress.delete(k);
       for (const [k, v] of cycles) if (v.profileId === profileId) cycles.delete(k);
     },
+    async saveWorld(profile, rows) {
+      profiles.set(profile.id, copy(profile));
+      for (const p of rows) pandas.set(p.id, copy(p));
+    },
     async listPandas(profileId) {
       return [...pandas.values()]
         .filter((p) => p.profileId === profileId)

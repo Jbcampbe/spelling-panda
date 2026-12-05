@@ -1,3 +1,4 @@
+import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 
@@ -12,6 +13,16 @@ export function Lights({ shadows, mapSize }: { shadows: boolean; mapSize: number
       l.shadow.map = null;
     }
   }, [mapSize]);
+  // The sun's shadow box follows what the camera looks at, so every island gets shadows up close.
+  useFrame((state) => {
+    const l = sun.current;
+    const c = state.controls as unknown as { target?: THREE.Vector3 } | null;
+    if (!l || !c?.target) return;
+    const { x, z } = c.target;
+    l.position.set(x - 6.5, 10, z + 4.5);
+    l.target.position.set(x, 0, z);
+    l.target.updateMatrixWorld();
+  });
   return (
     <>
       <hemisphereLight args={['#fff3e6', '#a9c7a0', 0.9]} />

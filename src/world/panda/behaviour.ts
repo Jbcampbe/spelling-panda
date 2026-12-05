@@ -23,7 +23,24 @@ export type Activity =
   /** Wading out of the pond to `target`. */
   | 'climb'
   /** Fed by the child: sits and munches bamboo. */
-  | 'munch';
+  | 'munch'
+  // ---- Islet outings (terrain signature activities) ----
+  /** Cheering on a hilltop before rolling down. */
+  | 'summit'
+  /** Rolling down a hill to `target`. */
+  | 'tumble'
+  /** Splashing about under the waterfall spray. */
+  | 'splash'
+  /** Sitting under a blossom tree, catching petals. */
+  | 'petals'
+  /** Digging in the sand. */
+  | 'dig'
+  /** Lying on its back in the sun. */
+  | 'bask'
+  /** Bouncing on a giant mushroom cap at `target` (height in `perchTop`). */
+  | 'bounce'
+  /** Peeking out from behind a tree trunk. */
+  | 'peek';
 export type Reaction = 'wave' | 'roll' | 'hop';
 export const REACTIONS: readonly Reaction[] = ['wave', 'roll', 'hop'];
 
@@ -55,6 +72,28 @@ export interface Brain {
   /** Seconds since the current blink started (>= BLINK_TIME when not blinking). */
   blinkAge: number;
   rng: number;
+  /** Waypoints still to walk after the current target. */
+  path: Waypoint[];
+  /** Outing to start once the path is walked. */
+  plan: Plan | null;
+  /** Heading an activity turns to face. */
+  face: number;
+  /** Height above the ground (standing on a mushroom cap). */
+  perch: number;
+  perchTop: number;
+}
+
+export interface Waypoint {
+  x: number;
+  z: number;
+}
+
+/** A walk (path of waypoints) followed by a terrain activity, all in the herd's space. */
+export interface Plan {
+  path: Waypoint[];
+  act: 'swim' | 'summit' | 'splash' | 'petals' | 'dig' | 'bask' | 'bounce' | 'peek' | 'nap';
+  face?: number;
+  aux?: { x: number; z: number; y: number };
 }
 
 export interface Environment {
@@ -64,10 +103,16 @@ export interface Environment {
   obstaclePush(x: number, z: number): { x: number; z: number };
   /** True if a straight walk from a to b stays clear of obstacles. */
   segmentClear(ax: number, az: number, bx: number, bz: number, margin: number): boolean;
-  /** A uniformly random point on the island (may be unwalkable; caller filters). */
-  randomPoint(rand: () => number): { x: number; z: number };
-  /** The pond pandas can swim in (omit when there is no water). */
-  water?: { x: number; z: number; r: number };
+  /** A random point on the island `near` is on (anywhere when unset; may be unwalkable). */
+  randomPoint(rand: () => number, near?: { x: number; z: number }): { x: number; z: number };
+  /** The pond nearest (x, z) that pandas can swim in, if any. */
+  waterAt?(x: number, z: number): { x: number; z: number; r: number } | undefined;
+  /** A walk over a bridge to a neighbouring island, starting from (x, z). */
+  bridgeRoute?(x: number, z: number, rand: () => number): Waypoint[] | null;
+  /** When (x, z) is out on a bridge: the way off it. */
+  offBridge?(x: number, z: number): Waypoint[] | null;
+  /** The terrain's signature outing from (x, z), if the island has one. */
+  signature?(x: number, z: number, rand: () => number): Plan | null;
 }
 
 export interface BehaviourOptions {
@@ -93,6 +138,13 @@ export const ARRIVAL_TIME = 3.4;
 export const ARRIVAL_DROP_START = 0.75;
 export const ARRIVAL_DROP_TIME = 0.85;
 export const SWIM_SPEED = 0.26;
+export const TUMBLE_SPEED = 1.1;
+/** Radius the tumble roll turns on (sets how fast the body spins). */
+export const TUMBLE_RADIUS = 0.3;
+export const SUMMIT_TIME = 2.1;
+/** Hop on / off a mushroom cap. */
+export const BOUNCE_HOP = 0.55;
+export const BOUNCE_PERIOD = 0.62;
 export const MUNCH_TIME = 5.5;
 /** Fraction of the pond radius swimmers stay inside. */
 const SWIM_REACH = 0.6;
@@ -125,6 +177,11 @@ export function createBrain(x: number, z: number, heading: number, seed: number)
     blinkIn: 1,
     blinkAge: BLINK_TIME,
     rng: seed >>> 0,
+    path: [],
+    plan: null,
+    face: heading,
+    perch: 0,
+    perchTop: 0,
   };
   b.duration = range(b, 1.5, 5);
   b.blinkIn = range(b, 0.5, 3);
@@ -137,6 +194,78 @@ function begin(b: Brain, activity: Activity, duration: number): void {
   b.elapsed = 0;
   b.duration = duration;
   if (activity !== 'react') b.reaction = null;
+  if (activity !== 'bounce') b.perch = 0;
+  if (activity !== 'walk') {
+    b.path = [];
+    b.plan = null;
+  }
+}
+
+/** Seconds allowed to walk to (x, z) before giving up. */
+function walkTime(b: Brain, x: number, z: number): number {
+  return (Math.hypot(x - b.x, z - b.z) / WALK_SPEED) * 1.6 + 3;
+}
+
+/** Start walking a path of waypoints (then the plan's outing, if any). */
+function walkPath(b: Brain, path: Waypoint[], plan: Plan | null): boolean {
+  if (path.length === 0) return false;
+  const [first, ...rest] = path;
+  begin(b, 'walk', walkTime(b, first.x, first.z));
+  b.targetX = first.x;
+  b.targetZ = first.z;
+  b.path = rest;
+  b.plan = plan;
+  return true;
+}
+
+/** Reached the end of a plan's path: begin the outing. */
+function startOuting(b: Brain, plan: Plan): void {
+  if (plan.face !== undefined) b.face = plan.face;
+  else b.face = b.heading;
+  switch (plan.act) {
+    case 'swim':
+      if (plan.aux) {
+        b.heading = Math.atan2(plan.aux.x - b.x, plan.aux.z - b.z);
+        startDrop(b, plan.aux.x, plan.aux.z);
+      } else begin(b, 'idle', 1);
+      return;
+    case 'summit':
+      begin(b, 'summit', SUMMIT_TIME);
+      if (plan.aux) {
+        b.targetX = plan.aux.x;
+        b.targetZ = plan.aux.z;
+      }
+      break;
+    case 'bounce':
+      begin(b, 'bounce', range(b, 4.2, 6.2));
+      b.fromX = b.x;
+      b.fromZ = b.z;
+      if (plan.aux) {
+        b.targetX = plan.aux.x;
+        b.targetZ = plan.aux.z;
+        b.perchTop = plan.aux.y;
+      }
+      break;
+    case 'splash':
+      begin(b, 'splash', range(b, 5, 8));
+      break;
+    case 'petals':
+      begin(b, 'petals', range(b, 6, 10));
+      break;
+    case 'dig':
+      begin(b, 'dig', range(b, 5, 8));
+      break;
+    case 'bask':
+      begin(b, 'bask', range(b, 8, 14));
+      break;
+    case 'peek':
+      begin(b, 'peek', range(b, 5, 8));
+      break;
+    case 'nap':
+      begin(b, 'nap', range(b, 9, 15));
+      break;
+  }
+  b.speed = 0;
 }
 
 function pickWeighted<T extends string>(b: Brain, weights: Partial<Record<T, number>>): T {
@@ -153,7 +282,7 @@ function pickWeighted<T extends string>(b: Brain, weights: Partial<Record<T, num
 /** Choose a reachable wander target; returns false if none was found. */
 function chooseTarget(b: Brain, env: Environment): boolean {
   for (let i = 0; i < 24; i++) {
-    const p = env.randomPoint(() => rand(b));
+    const p = env.randomPoint(() => rand(b), b);
     const dist = Math.hypot(p.x - b.x, p.z - b.z);
     if (dist < 1.2 || dist > 4.5) continue;
     if (!env.isWalkable(p.x, p.z, 0.15)) continue;
@@ -168,27 +297,73 @@ function chooseTarget(b: Brain, env: Environment): boolean {
 /** Decide what to do after the current activity finishes. */
 function chooseNext(b: Brain, env: Environment, opts: BehaviourOptions): void {
   const prev = b.activity;
-  const w: Partial<Record<Activity, number>> = {};
+  const walk = opts.wander ? 1 : 0;
+  // Never linger out on a bridge.
+  if (walk) {
+    const off = env.offBridge?.(b.x, b.z);
+    if (off && walkPath(b, off, null)) return;
+  }
+  type Choice = Activity | 'outing' | 'cross';
+  const w: Partial<Record<Choice, number>> = {};
   const eat = opts.eat ? 1 : 0;
   const nap = opts.nap ? 1 : 0;
-  const walk = opts.wander ? 1 : 0;
+  const outing = env.signature ? walk : 0;
+  const cross = env.bridgeRoute ? walk : 0;
   switch (prev) {
     case 'walk':
-      Object.assign(w, { idle: 0.55, sit: 0.25, eat: 0.2 * eat, walk: 0.15 * walk });
+      Object.assign(w, {
+        idle: 0.55,
+        sit: 0.25,
+        eat: 0.2 * eat,
+        walk: 0.15 * walk,
+        outing: 0.12 * outing,
+      });
       break;
     case 'sit':
-      Object.assign(w, { idle: 0.35, eat: 0.3 * eat, walk: 0.35 * walk, nap: 0.12 * nap });
+      Object.assign(w, {
+        idle: 0.35,
+        eat: 0.3 * eat,
+        walk: 0.35 * walk,
+        nap: 0.12 * nap,
+        outing: 0.2 * outing,
+        cross: 0.05 * cross,
+      });
       break;
     case 'eat':
-      Object.assign(w, { sit: 0.45, idle: 0.35, nap: 0.12 * nap, walk: 0.2 * walk });
+      Object.assign(w, {
+        sit: 0.45,
+        idle: 0.35,
+        nap: 0.12 * nap,
+        walk: 0.2 * walk,
+        outing: 0.1 * outing,
+      });
       break;
     case 'nap':
+    case 'bask':
       Object.assign(w, { sit: 0.65, idle: 0.35 });
       break;
     default:
-      Object.assign(w, { walk: 0.5 * walk, sit: 0.22, eat: 0.16 * eat, nap: 0.07 * nap, idle: 0.14 });
+      Object.assign(w, {
+        walk: 0.5 * walk,
+        sit: 0.22,
+        eat: 0.16 * eat,
+        nap: 0.07 * nap,
+        idle: 0.14,
+        outing: 0.3 * outing,
+        cross: 0.07 * cross,
+      });
   }
   let next = pickWeighted(b, w);
+  if (next === 'outing') {
+    const plan = env.signature?.(b.x, b.z, () => rand(b));
+    if (plan && walkPath(b, plan.path, plan)) return;
+    next = 'walk';
+  }
+  if (next === 'cross') {
+    const route = env.bridgeRoute?.(b.x, b.z, () => rand(b));
+    if (route && walkPath(b, route, null)) return;
+    next = 'walk';
+  }
   if (next === 'walk' && !chooseTarget(b, env)) next = 'idle';
   switch (next) {
     case 'walk':
@@ -269,7 +444,36 @@ export function startMunch(b: Brain): boolean {
 
 export function canFeed(b: Brain): boolean {
   const a = b.activity;
-  return a === 'idle' || a === 'walk' || a === 'sit' || a === 'eat' || a === 'nap' || a === 'react';
+  return (
+    a === 'idle' ||
+    a === 'walk' ||
+    a === 'sit' ||
+    a === 'eat' ||
+    a === 'nap' ||
+    a === 'react' ||
+    a === 'petals' ||
+    a === 'dig' ||
+    a === 'bask' ||
+    a === 'peek' ||
+    a === 'splash'
+  );
+}
+
+/** Height of the bounce at `elapsed` seconds into it (cap height `top`). */
+export function bounceHeight(b: Brain): number {
+  const e = b.elapsed;
+  const top = b.perchTop;
+  if (e < BOUNCE_HOP) {
+    const k = e / BOUNCE_HOP;
+    return top * k + 4 * k * (1 - k) * 0.6;
+  }
+  const off = b.duration - BOUNCE_HOP;
+  if (e > off) {
+    const k = Math.min(1, (e - off) / BOUNCE_HOP);
+    return top * (1 - k) + 4 * k * (1 - k) * 0.5;
+  }
+  const u = ((e - BOUNCE_HOP) % BOUNCE_PERIOD) / BOUNCE_PERIOD;
+  return top + 4 * u * (1 - u) * 0.5;
 }
 
 function turnToward(b: Brain, desired: number, rate: number, dt: number): number {
@@ -295,8 +499,69 @@ function stepSpecial(b: Brain, dt: number, env: Environment): boolean {
     if (b.elapsed >= b.duration) startReaction(b, 'hop');
     return true;
   }
+  if (
+    a === 'summit' ||
+    a === 'splash' ||
+    a === 'petals' ||
+    a === 'dig' ||
+    a === 'bask' ||
+    a === 'peek'
+  ) {
+    if (b.elapsed < 1.2) turnToward(b, b.face, TURN_RATE, dt);
+    if (b.elapsed >= b.duration) {
+      if (a === 'summit') {
+        b.heading = Math.atan2(b.targetX - b.x, b.targetZ - b.z);
+        const dist = Math.hypot(b.targetX - b.x, b.targetZ - b.z);
+        begin(b, 'tumble', dist / TUMBLE_SPEED + 0.6);
+        b.speed = TUMBLE_SPEED;
+      } else if (a === 'bask') begin(b, 'sit', range(b, 2, 4));
+      else begin(b, 'idle', range(b, 1.5, 3));
+    }
+    return true;
+  }
+  if (a === 'tumble') {
+    const dx = b.targetX - b.x;
+    const dz = b.targetZ - b.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.08 || b.elapsed >= b.duration) {
+      startReaction(b, 'hop');
+      return true;
+    }
+    const step = Math.min(dist, TUMBLE_SPEED * Math.min(1, b.elapsed * 2.5 + 0.3) * dt);
+    b.x += (dx / dist) * step;
+    b.z += (dz / dist) * step;
+    b.walkPhase += step / TUMBLE_RADIUS;
+    return true;
+  }
+  if (a === 'bounce') {
+    const e = b.elapsed;
+    if (e < BOUNCE_HOP) {
+      const k = e / BOUNCE_HOP;
+      const s = k * k * (3 - 2 * k);
+      b.x = b.fromX + (b.targetX - b.fromX) * s;
+      b.z = b.fromZ + (b.targetZ - b.fromZ) * s;
+    } else if (e > b.duration - BOUNCE_HOP) {
+      const k = Math.min(1, (e - (b.duration - BOUNCE_HOP)) / BOUNCE_HOP);
+      const s = k * k * (3 - 2 * k);
+      b.x = b.targetX + (b.fromX - b.targetX) * s;
+      b.z = b.targetZ + (b.fromZ - b.targetZ) * s;
+      // Turn round on the way down.
+      turnToward(b, Math.atan2(b.fromX - b.targetX, b.fromZ - b.targetZ), TURN_RATE * 2, dt);
+    } else {
+      b.x = b.targetX;
+      b.z = b.targetZ;
+      b.heading += dt * 0.9;
+    }
+    b.perch = bounceHeight(b);
+    if (e >= b.duration) {
+      b.x = b.fromX;
+      b.z = b.fromZ;
+      begin(b, 'idle', range(b, 1.5, 3));
+    }
+    return true;
+  }
   if (a === 'swim') {
-    const w = env.water;
+    const w = env.waterAt?.(b.x, b.z);
     if (!w) {
       begin(b, 'idle', 1);
       return true;
@@ -432,22 +697,36 @@ export function stepBrain(
     const dx = b.targetX - b.x;
     const dz = b.targetZ - b.z;
     const dist = Math.hypot(dx, dz);
-    if (dist < 0.2 || b.elapsed > b.duration) {
+    if (dist < 0.2 && b.path.length > 0) {
+      const [next, ...rest] = b.path;
+      b.targetX = next.x;
+      b.targetZ = next.z;
+      b.path = rest;
+      b.elapsed = 0;
+      b.duration = walkTime(b, next.x, next.z);
+    }
+    const tx = b.targetX - b.x;
+    const tz = b.targetZ - b.z;
+    const tdist = Math.hypot(tx, tz);
+    if (tdist < 0.2 && b.plan) {
+      startOuting(b, b.plan);
+    } else if (tdist < 0.2 || b.elapsed > b.duration) {
       chooseNext(b, env, opts);
     } else {
       // Seek + obstacle avoidance + separation, blended into a heading.
       const push = env.obstaclePush(b.x, b.z);
-      let vx = dx / dist + push.x * 1.6 + sx * 1.4;
-      let vz = dz / dist + push.z * 1.6 + sz * 1.4;
+      let vx = tx / tdist + push.x * 1.6 + sx * 1.4;
+      let vz = tz / tdist + push.z * 1.6 + sz * 1.4;
       // Slide around obstacles: add a tangential component when pushed head-on.
       const pl = Math.hypot(push.x, push.z);
       if (pl > 0.05) {
-        const side = (dx / dist) * push.z - (dz / dist) * push.x >= 0 ? 1 : -1;
+        const side = (tx / tdist) * push.z - (tz / tdist) * push.x >= 0 ? 1 : -1;
         vx += -push.z * side * 1.2;
         vz += push.x * side * 1.2;
       }
       desiredHeading = Math.atan2(vx, vz);
-      const ease = Math.min(1, dist / 0.6) * 0.6 + 0.4;
+      // Keep walking briskly between waypoints; slow down only for the last one.
+      const ease = b.path.length > 0 ? 1 : Math.min(1, tdist / 0.6) * 0.6 + 0.4;
       desiredSpeed = WALK_SPEED * ease;
     }
   } else if (b.elapsed >= b.duration) {

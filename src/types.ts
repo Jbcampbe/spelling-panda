@@ -44,11 +44,30 @@ export const SELECTABLE_COLORS: readonly Exclude<PandaColor, 'golden'>[] = [
   'plum',
 ] as const;
 
+/** Terrain of an islet that joins the world when the island fills up. Each appears at most once. */
+export type IsletTerrain = 'forest' | 'hills' | 'waterfall' | 'pond' | 'blossom' | 'beach' | 'mushroom';
+export const ISLET_TERRAINS: readonly IsletTerrain[] = [
+  'forest',
+  'hills',
+  'waterfall',
+  'pond',
+  'blossom',
+  'beach',
+  'mushroom',
+] as const;
+
 export interface Profile {
   id: string; // uuid
   name: string; // 1–12 letters as typed
   avatarPandaId: string;
   createdAt: number;
+  /**
+   * Islets unlocked so far, in unlock order (index = ring slot). Unset on profiles saved before
+   * the world could grow: they are migrated when the profile is next opened.
+   */
+  islets?: IsletTerrain[];
+  /** When every islet was unlocked and full for the first time (the rainbow stays for good). */
+  worldCompleteAt?: number;
 }
 
 export interface Panda {

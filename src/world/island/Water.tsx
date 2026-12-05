@@ -1,10 +1,8 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { worldUniforms } from '../materials';
-import { POND, WATER_LEVEL } from './layout';
+import type { Pond } from './layout';
 import { pondSwimmers } from './ripples';
-
-const R = POND.r * 1.14;
 
 const vertex = /* glsl */ `
 varying vec2 vLocal;
@@ -51,7 +49,10 @@ void main() {
 }
 `;
 
-export function Water() {
+/** A pond's water surface (island-local). `pondKey` links it to its swimmers' ripples. */
+export function Water({ pond, pondKey }: { pond: Pond; pondKey: string }) {
+  const R = pond.r * 1.14;
+  const shallow = !pond.swim;
   const material = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -60,20 +61,20 @@ export function Water() {
         uniforms: {
           uTime: worldUniforms.uTime,
           uR: { value: R },
-          uDeep: { value: new THREE.Color('#6fc2d6') },
-          uShallow: { value: new THREE.Color('#b8e8e6') },
+          uDeep: { value: new THREE.Color(shallow ? '#8fd3dc' : '#6fc2d6') },
+          uShallow: { value: new THREE.Color(shallow ? '#cdeeea' : '#b8e8e6') },
           uGlint: { value: new THREE.Color('#ffffff') },
-          uSwim: { value: pondSwimmers },
+          uSwim: { value: pondSwimmers(pondKey) },
         },
       }),
-    [],
+    [R, shallow, pondKey],
   );
-  const geometry = useMemo(() => new THREE.CircleGeometry(R, 64), []);
+  const geometry = useMemo(() => new THREE.CircleGeometry(R, 64), [R]);
   return (
     <mesh
       geometry={geometry}
       material={material}
-      position={[POND.x, WATER_LEVEL, POND.z]}
+      position={[pond.x, pond.level, pond.z]}
       rotation={[-Math.PI / 2, 0, 0]}
       receiveShadow={false}
     />

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { merge, piece, trs } from '../geom';
 import { mulberry32, smoothstep } from '../random';
-import { BAMBOO, OBSTACLES, POND, edgeRadius, heightAt, pondDistance } from './layout';
+import type { IslandLayout } from './layout';
 
 export interface InstanceSet {
   geometry: THREE.BufferGeometry;
@@ -19,13 +19,28 @@ function gradientY(bottom: string, top: string, h: number) {
   return (p: THREE.Vector3) => b.clone().lerp(t, smoothstep(0, h, p.y));
 }
 
-function nearObstacle(x: number, z: number, pad: number): boolean {
-  for (const o of OBSTACLES.slice(1)) if (Math.hypot(x - o.x, z - o.z) < o.r * 0.75 + pad) return true;
-  return false;
-}
-
-function onIsland(x: number, z: number, inset: number): boolean {
-  return Math.hypot(x, z) < edgeRadius(Math.atan2(z, x)) - inset;
+/** Placement tests for one island's foliage. */
+function site(layout: IslandLayout) {
+  const solid = layout.obstacles.filter((o) => !layout.ponds.some((p) => p.swim && p.x === o.x && p.z === o.z));
+  return {
+    nearObstacle(x: number, z: number, pad: number): boolean {
+      for (const o of solid) if (Math.hypot(x - o.x, z - o.z) < o.r * 0.75 + pad) return true;
+      return false;
+    },
+    onIsland(x: number, z: number, inset: number): boolean {
+      return Math.hypot(x, z) < layout.edgeRadius(Math.atan2(z, x)) - inset;
+    },
+    /** Distance to the nearest pond edge, in pond radii (1 = on the edge). */
+    pondK(x: number, z: number): number {
+      let k = 99;
+      for (const p of layout.ponds) k = Math.min(k, Math.hypot(x - p.x, z - p.z) / p.r);
+      return k;
+    },
+    sand(x: number, z: number): number {
+      return layout.surface?.(x, z).sand ?? 0;
+    },
+    obstacles: solid,
+  };
 }
 
 // ---------------- Grass ----------------
@@ -46,7 +61,10 @@ function tuftGeometry(): THREE.BufferGeometry {
   return merge(parts);
 }
 
-export function buildGrass(max = 560): InstanceSet {
+export function buildGrass(layout: IslandLayout): InstanceSet {
+  const max = layout.grassCount;
+  const { heightAt } = layout;
+  const { nearObstacle, onIsland, pondK, sand, obstacles } = site(layout);
   const rnd = mulberry32(9001);
   const matrices: THREE.Matrix4[] = [];
   const colors: THREE.Color[] = [];
@@ -57,12 +75,13 @@ export function buildGrass(max = 560): InstanceSet {
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     if (!onIsland(x, z, 0.32)) continue;
-    const pd = pondDistance(x, z);
-    if (pd < POND.r * 1.08) continue;
+    if (pondK(x, z) < 1.08) continue;
     if (nearObstacle(x, z, 0.02)) continue;
+    if (sand(x, z) > 0.55 && rnd() > 0.12) continue;
     // Denser near the rim, the pond shore and around obstacles.
     let near = 0;
-    for (const o of OBSTACLES) near = Math.max(near, 1 - smoothstep(o.r, o.r + 1.1, Math.hypot(x - o.x, z - o.z)));
+    for (const p of layout.ponds) near = Math.max(near, 1 - smoothstep(p.r, p.r + 1.1, Math.hypot(x - p.x, z - p.z)));
+    for (const o of obstacles) near = Math.max(near, 1 - smoothstep(o.r, o.r + 1.1, Math.hypot(x - o.x, z - o.z)));
     const rim = smoothstep(3.6, 5.6, r);
     if (rnd() > 0.28 + near * 0.6 + rim * 0.4) continue;
     const s = 0.75 + rnd() * 0.7;
@@ -93,29 +112,31 @@ function flowerGeometry(): THREE.BufferGeometry {
   return merge(parts);
 }
 
-const FLOWER_COLORS = ['#ffb3c7', '#f7a6b8', '#c9b5f2', '#ffe08f', '#ffffff', '#ffc8a2', '#b8d8ff'];
-
-export function buildFlowers(max = 190): InstanceSet {
+export function buildFlowers(layout: IslandLayout): InstanceSet {
+  const max = layout.flowerCount;
+  const FLOWER_COLORS = layout.flowerColors;
+  const { heightAt } = layout;
+  const { nearObstacle, onIsland, pondK, sand } = site(layout);
   const rnd = mulberry32(4242);
   const patches: { x: number; z: number; c: number }[] = [];
-  while (patches.length < 16) {
+  for (let guard = 0; patches.length < 16 && guard < 4000; guard++) {
     const a = rnd() * Math.PI * 2;
     const r = 1 + Math.sqrt(rnd()) * 4.3;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
-    if (pondDistance(x, z) < POND.r * 1.5 || nearObstacle(x, z, 0.2)) continue;
+    if (pondK(x, z) < 1.5 || nearObstacle(x, z, 0.2) || sand(x, z) > 0.5) continue;
     patches.push({ x, z, c: Math.floor(rnd() * FLOWER_COLORS.length) });
   }
   const matrices: THREE.Matrix4[] = [];
   const colors: THREE.Color[] = [];
   let guard = 0;
-  while (matrices.length < max && guard++ < max * 30) {
+  while (patches.length && matrices.length < max && guard++ < max * 30) {
     const p = patches[Math.floor(rnd() * patches.length)];
     const a = rnd() * Math.PI * 2;
     const d = Math.sqrt(rnd()) * 0.75;
     const x = p.x + Math.cos(a) * d;
     const z = p.z + Math.sin(a) * d;
-    if (!onIsland(x, z, 0.45) || pondDistance(x, z) < POND.r * 1.2 || nearObstacle(x, z, 0.05)) continue;
+    if (!onIsland(x, z, 0.45) || pondK(x, z) < 1.2 || nearObstacle(x, z, 0.05) || sand(x, z) > 0.6) continue;
     const s = 0.8 + rnd() * 0.55;
     matrices.push(trs(x, heightAt(x, z) - 0.01, z, s, s * (0.85 + rnd() * 0.4), s, (rnd() - 0.5) * 0.3, rnd() * 6.28, (rnd() - 0.5) * 0.3));
     const ci = rnd() < 0.8 ? p.c : Math.floor(rnd() * FLOWER_COLORS.length);
@@ -145,7 +166,8 @@ function leafGeometry(): THREE.BufferGeometry {
   ]);
 }
 
-export function buildBamboo(): { segments: InstanceSet; leaves: InstanceSet } {
+export function buildBamboo(layout: IslandLayout): { segments: InstanceSet; leaves: InstanceSet } {
+  const { heightAt } = layout;
   const seg: THREE.Matrix4[] = [];
   const segC: THREE.Color[] = [];
   const leaves: THREE.Matrix4[] = [];
@@ -154,7 +176,7 @@ export function buildBamboo(): { segments: InstanceSet; leaves: InstanceSet } {
   const ql = new THREE.Quaternion();
   const e = new THREE.Euler();
   const up = new THREE.Vector3(0, 1, 0);
-  for (const clump of BAMBOO) {
+  for (const clump of layout.bamboo) {
     const rnd = mulberry32(clump.seed * 131);
     for (let i = 0; i < clump.stalks; i++) {
       const a = (i / clump.stalks) * Math.PI * 2 + rnd() * 0.8;
