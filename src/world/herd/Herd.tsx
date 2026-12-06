@@ -539,7 +539,9 @@ export function Herd({
       // Swimmers hang in the water instead of standing on the pond bed.
       const land = env.heightAt(b.x, b.z);
       const swim = a.pose.swim;
-      const pond = swim > 0.02 || b.activity === 'swim' || b.activity === 'drop' ? env.pondAt(b.x, b.z) : null;
+      // `a.dropping` too: the frame a drop lands the panda is already 'idle', and that is
+      // exactly when the touch-down below needs to know it landed in the water.
+      const pond = swim > 0.02 || b.activity === 'swim' || b.activity === 'drop' || a.dropping ? env.pondAt(b.x, b.z) : null;
       const water = pond ? pond.pond.level : land;
       const ground = land + (water - SWIM_DEPTH - land) * swim + b.perch;
       a.rig.root.position.set(b.x, ground, b.z);
